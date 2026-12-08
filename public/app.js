@@ -26,6 +26,22 @@ async function api(path, data) {
   return response.json();
 }
 
+function bindCheer(root, record) {
+  const button = root.querySelector('.cheer');
+  button.querySelector('span').textContent = record.cheers;
+  button.onclick = event => {
+    event.stopPropagation();
+    mutate(async () => {
+      const { cheers } = await api(`declarations/${record.id}/cheer`, {});
+      const cached = records.find(item => item.id === record.id);
+      if (cached) cached.cheers = cheers;
+      const card = document.getElementById(`detail-${record.id}`)?.closest('.card');
+      if (card) card.querySelector('.cheer span').textContent = cheers;
+      if (dialog.open && dialog.dataset.id === record.id) dialog.querySelector('.cheer span').textContent = cheers;
+    });
+  };
+}
+
 function renderStatus(root, record) {
   const mode = modes[record.cadence];
   root.classList.toggle('complete', record.currentPeriodDone);
@@ -40,6 +56,7 @@ function renderStatus(root, record) {
     return chip;
   }));
   part('.state').textContent = `今周期：${record.currentPeriodDone ? '済' : 'まだ'}`;
+  bindCheer(root, record);
   const button = part('.checkin');
   button.disabled = record.currentPeriodDone;
   part('.checkin span').textContent = record.currentPeriodDone ? '済み' : mode.button;
@@ -170,7 +187,7 @@ for (const button of document.querySelectorAll('[data-days]')) button.addEventLi
   notify(`デモ時計を${days}日進めました。`);
 }));
 select('#reset').addEventListener('click', () => {
-  if (!window.confirm('追加した宣言とチェックインを消去し、デモを初期状態に戻しますか？')) return;
+  if (!window.confirm('追加した宣言・チェックイン・応援を消去し、デモを初期状態に戻しますか？')) return;
   mutate(async () => {
     await api('demo/reset', {});
     filter = 'all'; select('#sort').value = 'streak';

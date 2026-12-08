@@ -97,7 +97,7 @@ export function createDeclaration(input) {
     throw new InvalidInput('宣言文、名前、頻度を確認してください。');
   }
   const now = getClock();
-  const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, createdAt: now, checkins: [] };
+  const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, createdAt: now, checkins: [], cheers: 0 };
   declarations.unshift(record);
   return describe(record, now);
 }
@@ -109,6 +109,13 @@ export function addCheckin(id) {
   const key = periodKey(new Date(now), record.cadence);
   if (!record.checkins.includes(key)) record.checkins.push(key);
   return describe(record, now);
+}
+
+export function addCheer(id) {
+  const record = declarations.find(item => item.id === id);
+  if (!record) return null;
+  record.cheers++;
+  return describe(record, getClock());
 }
 
 export function advanceClock(days) {

@@ -13,6 +13,7 @@
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20 4 12C-1 6 6 0 12 7c6-7 13-1 8 5Z"/></symbol>
   </defs></svg>
   <header>
     <div class="top"><div class="wrap top-inner">
@@ -30,7 +31,7 @@
     </section>
     <section aria-labelledby="board-title"><div class="board-heading"><div class="section-title"><svg><use href="#grid"/></svg><h2 id="board-title">みんなの宣言</h2></div><span id="count" aria-live="polite"></span></div>
       <div class="toolbar"><div class="filters" role="group" aria-label="頻度で絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="daily" aria-pressed="false">毎日</button><button data-filter="weekly" aria-pressed="false">毎週</button><button data-filter="monthly" aria-pressed="false">毎月</button></div>
-      <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="new">新着順</option></select></div>
+      <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="new">新着順</option></select></div>
       <div id="board" aria-busy="true"><p class="empty">宣言を読み込んでいます…</p></div>
     </section>
   </main>
@@ -42,7 +43,7 @@
     <dl class="stats"><div><dt>現在の連続</dt><dd class="streak-now"></dd></div><div><dt>最長連続</dt><dd class="longest"></dd></div><div><dt>累計</dt><dd class="count"></dd></div><div><dt>達成率</dt><dd class="rate"></dd></div></dl>
     <div class="badges"></div>
     <div class="history"><h3 class="history-title">全チェックイン履歴</h3><div class="plot"></div></div>
-    <div class="card-bottom"><span class="state"></span><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
+    <div class="card-bottom"><span class="state"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
     <p id="detail-notice" role="status"></p>
   </div></dialog>
   <template id="card"><article class="panel card">
@@ -50,6 +51,6 @@
     <div class="metrics"><div><strong class="streak"></strong><span class="unit"></span></div><div class="total">累計 <b></b> 回</div></div>
     <div class="badges"></div>
     <div class="history"><div class="history-title"><span>チェックイン履歴</span><small></small></div><div class="plot"></div></div>
-    <div class="card-bottom"><span class="state"></span><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
+    <div class="card-bottom"><span class="state"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
   </article></template>
 </body></html>

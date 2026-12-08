@@ -36,9 +36,9 @@ const server = http.createServer(async (req, res) => {
       if (path === '/api/declarations') return json(res, 201, store.createDeclaration(await body(req)));
       if (path === '/api/demo/advance') return json(res, 200, store.advanceClock((await body(req))?.days));
       if (path === '/api/demo/reset') return json(res, 200, store.resetAll());
-      const match = path.match(/^\/api\/declarations\/([^/]+)\/checkin$/);
+      const match = path.match(/^\/api\/declarations\/([^/]+)\/(checkin|cheer)$/);
       if (match) {
-        const record = store.addCheckin(match[1]);
+        const record = match[2] === 'cheer' ? store.addCheer(match[1]) : store.addCheckin(match[1]);
         if (record) return json(res, 200, record);
       }
     }
