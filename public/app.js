@@ -5,6 +5,8 @@ const modes = {
   monthly: { label: '毎月', unit: 'か月', button: '今月やった', accent: 'purple', ink: 'purple', size: 12 }
 };
 const avatars = ['blue', 'pink', 'green', 'yellow', 'purple', 'gray'];
+const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
+const yen = amount => `¥${amount.toLocaleString('ja-JP')}`;
 let records = [];
 let filter = 'all';
 let busy = false;
@@ -41,6 +43,37 @@ function bindCheer(root, record) {
   };
 }
 
+function renderGoal(root, record) {
+  const panel = root.querySelector('.goal');
+  panel.replaceChildren(select('#goal-panel').content.cloneNode(true));
+  const part = selector => panel.querySelector(selector);
+  const consecutive = record.goal.type === 'streak';
+  const unit = consecutive ? modes[record.cadence].unit : '回';
+  const target = record.goal.value;
+  part('.goal-progress').textContent = `ゴール：${consecutive ? '連続' : '累計'} ${record.goalProgress}/${target}${unit}`;
+  part('progress').max = target;
+  part('progress').value = Math.min(target, record.goalProgress);
+  if (root === dialog) {
+    part('.goal-state').textContent = record.goalAchieved ? `達成済み（${record.goalAchievedAt}）` : `あと${target - record.goalProgress}${unit}で達成`;
+  } else if (record.goalAchieved) part('.goal-state').textContent = 'ゴール達成';
+  const received = record.rewardState === 'received';
+  part('.reward').textContent = `${received ? '応援は受け取り済み' : '達成時に届く応援'} ${yen(record.pledgeTotal)}（${record.supporterCount}人）`;
+  const box = part('.pledge-box');
+  box.addEventListener('click', event => event.stopPropagation());
+  part('form').onsubmit = event => {
+    event.preventDefault();
+    const { supporter, amount } = event.currentTarget.elements;
+    mutate(async () => {
+      await api(`declarations/${record.id}/pledge`, { supporter: supporter.value, amount: Number(amount.value) });
+      await load();
+      if (dialog.open && dialog.dataset.id === record.id) await loadDetail(record.id);
+      const focusRoot = dialog.open ? dialog : document.getElementById(`detail-${record.id}`)?.closest('.card');
+      focusRoot?.querySelector('.pledge-box summary').focus();
+      notify(received ? `${record.author}さんへの応援を受け取り済みとして記録しました。` : `${record.author}さんの達成時に届く応援を約束しました。`);
+    });
+  };
+}
+
 function renderStatus(root, record) {
   const mode = modes[record.cadence];
   root.classList.toggle('complete', record.currentPeriodDone);
@@ -56,6 +89,7 @@ function renderStatus(root, record) {
   }));
   part('.state').textContent = `今周期：${record.currentPeriodDone ? '済' : 'まだ'}`;
   bindCheer(root, record);
+  renderGoal(root, record);
   const button = part('.checkin');
   button.disabled = record.currentPeriodDone;
   part('.checkin span').textContent = record.currentPeriodDone ? '済み' : mode.button;
@@ -125,6 +159,12 @@ async function loadDetail(id) {
   part('.longest').textContent = `${record.longestStreak}${unit}`;
   part('.count').textContent = `${record.total}回`;
   part('.rate').textContent = `${record.achievementRate}%`;
+  part('.no-pledges').hidden = record.pledges.length > 0;
+  part('.pledge-history').replaceChildren(...record.pledges.map(({ supporter, amount, at }) => {
+    const row = document.createElement('li');
+    row.textContent = `${supporter}さん · ${yen(amount)} · ${at}`;
+    return row;
+  }));
   renderPlot(part('.plot'), record.fullHistory, `全${record.fullHistory.length}${unit}`);
 }
 
@@ -156,6 +196,8 @@ function renderStats(stats) {
   select('#top-streak').textContent = top ? `${top.streak}${modes[top.cadence].unit}` : '—';
   select('#top-author').textContent = top?.author ?? '宣言なし';
   select('#total-checkins').textContent = `${stats.totalCheckins}回`;
+  select('#total-pledged').textContent = yen(stats.totalPledged);
+  select('#achieved-count').textContent = `${stats.achievedCount}件`;
   select('#perfect-week').textContent = `${stats.perfectThisWeek}件`;
   select('#perfect-month').textContent = `${stats.perfectThisMonth}件`;
   select('#distribution').replaceChildren(...stats.streakDistribution.map(({ label, count }) => {
@@ -186,15 +228,28 @@ async function mutate(action) {
   finally { busy = false; select('#board').setAttribute('aria-busy', 'false'); }
 }
 
+function syncGoalInput(resetValue) {
+  const { cadence, goalType, goalValue } = select('#compose').elements;
+  const consecutive = goalType.value === 'streak';
+  goalValue.max = consecutive ? 1000 : 10000;
+  select('#goal-unit').textContent = consecutive ? modes[cadence.value].unit : '回';
+  if (resetValue) goalValue.value = defaultGoals[cadence.value];
+}
+
+select('#compose').addEventListener('change', event => {
+  if (['cadence', 'goalType'].includes(event.target.name)) syncGoalInput(event.target.name === 'cadence');
+});
 select('#compose').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
   mutate(async () => {
-    await api('declarations', Object.fromEntries(new FormData(form)));
+    const input = Object.fromEntries(new FormData(form));
+    await api('declarations', { ...input, goalValue: Number(input.goalValue) });
     filter = 'all';
     select('#sort').value = 'new';
     await load();
     form.reset();
+    syncGoalInput(true);
     notify('新しい宣言を公開しました。');
   });
 });

@@ -26,6 +26,8 @@
     <section class="panel compose" aria-labelledby="compose-title"><div class="section-title"><span class="icon-box"><svg><use href="#edit"/></svg></span><h2 id="compose-title">新しい宣言</h2></div>
       <form id="compose"><label>宣言文<input name="text" required placeholder="例：毎朝15分、散歩する"></label><label>名前<input name="author" required placeholder="例：ユウタ" autocomplete="nickname"></label>
         <fieldset><legend>頻度</legend><div class="segments"><label><input type="radio" name="cadence" value="daily" checked><span>毎日</span></label><label><input type="radio" name="cadence" value="weekly"><span>毎週</span></label><label><input type="radio" name="cadence" value="monthly"><span>毎月</span></label></div></fieldset>
+        <label>ゴールの種類<select name="goalType"><option value="streak">連続で達成</option><option value="total">累計で達成</option></select></label>
+        <label><span>目標値（<span id="goal-unit">日</span>）</span><input type="number" name="goalValue" min="1" max="1000" value="30" required></label>
         <button class="primary submit"><svg><use href="#plus"/></svg>宣言する</button>
       </form>
     </section>
@@ -36,6 +38,8 @@
         <div><dt>継続中の宣言</dt><dd id="active-streaks">—</dd></div>
         <div><dt>最長ストリーク</dt><dd><strong id="top-streak">—</strong><small id="top-author"></small></dd></div>
         <div><dt>累計チェックイン</dt><dd id="total-checkins">—</dd></div>
+        <div><dt>応援プレッジ総額</dt><dd id="total-pledged">—</dd></div>
+        <div><dt>ゴール達成</dt><dd id="achieved-count">—</dd></div>
         <div><dt>今週パーフェクト</dt><dd><strong id="perfect-week">—</strong><small>毎日の宣言</small></dd></div>
         <div><dt>今月パーフェクト</dt><dd><strong id="perfect-month">—</strong><small>毎日の宣言</small></dd></div>
         <div><dt>ストリーク分布</dt><dd><ul id="distribution"></ul></dd></div>
@@ -43,7 +47,7 @@
     </section>
     <section aria-labelledby="board-title"><div class="board-heading"><div class="section-title"><svg><use href="#grid"/></svg><h2 id="board-title">みんなの宣言</h2></div><span id="count" aria-live="polite"></span></div>
       <div class="toolbar"><div class="filters" role="group" aria-label="頻度で絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="daily" aria-pressed="false">毎日</button><button data-filter="weekly" aria-pressed="false">毎週</button><button data-filter="monthly" aria-pressed="false">毎月</button></div>
-      <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="new">新着順</option></select></div>
+      <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="pledgeTotal">応援総額順</option><option value="new">新着順</option></select></div>
       <div id="board" aria-busy="true"><p class="empty">宣言を読み込んでいます…</p></div>
     </section>
   </main>
@@ -54,6 +58,8 @@
     <h2 id="detail-title"></h2><p class="detail-meta"><span class="name"></span> · 開始日 <time></time></p>
     <dl class="stats"><div><dt>現在の連続</dt><dd class="streak-now"></dd></div><div><dt>最長連続</dt><dd class="longest"></dd></div><div><dt>累計</dt><dd class="count"></dd></div><div><dt>達成率</dt><dd class="rate"></dd></div></dl>
     <div class="badges"></div>
+    <div class="goal"></div>
+    <section><h3>応援プレッジ履歴</h3><p class="no-pledges">まだ応援プレッジがありません</p><ul class="pledge-history"></ul></section>
     <div class="history"><h3 class="history-title">全チェックイン履歴</h3><div class="plot"></div></div>
     <div class="card-bottom"><span class="state"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
     <p id="detail-notice" role="status"></p>
@@ -62,7 +68,18 @@
     <div class="card-top"><span class="badge"></span><span class="serial"></span></div><h3><button class="detail-trigger" aria-haspopup="dialog"></button></h3><div class="author"><span class="avatar" aria-hidden="true"></span><span class="name"></span></div>
     <div class="metrics"><div><strong class="streak"></strong><span class="unit"></span></div><div class="total">累計 <b></b> 回</div></div>
     <div class="badges"></div>
+    <div class="goal"></div>
     <div class="history"><div class="history-title"><span>チェックイン履歴</span><small></small></div><div class="plot"></div></div>
     <div class="card-bottom"><span class="state"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
   </article></template>
+  <template id="goal-panel">
+    <label class="goal-label"><span class="goal-progress"></span><progress></progress></label>
+    <strong class="goal-state"></strong><p class="reward"></p>
+    <details class="pledge-box"><summary>応援する</summary>
+      <form class="pledge-form"><label>応援する方の名前<input name="supporter" required maxlength="50" autocomplete="nickname"></label>
+        <label>応援金額<select name="amount"><option value="100">¥100</option><option value="500">¥500</option><option value="1000">¥1,000</option></select></label>
+        <small>金額は記録のみで、支払いは発生しません。</small><button class="primary" type="submit">応援を約束する</button>
+      </form>
+    </details>
+  </template>
 </body></html>

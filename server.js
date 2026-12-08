@@ -37,6 +37,11 @@ const server = http.createServer(async (req, res) => {
       if (path === '/api/declarations') return json(res, 201, store.createDeclaration(await body(req)));
       if (path === '/api/demo/advance') return json(res, 200, store.advanceClock((await body(req))?.days));
       if (path === '/api/demo/reset') return json(res, 200, store.resetAll());
+      const pledge = path.match(/^\/api\/declarations\/([^/]+)\/pledge$/);
+      if (pledge) {
+        const record = store.addPledge(pledge[1], await body(req));
+        return record ? json(res, 200, record) : json(res, 404, { error: '見つかりませんでした。' });
+      }
       const match = path.match(/^\/api\/declarations\/([^/]+)\/(checkin|cheer)$/);
       if (match) {
         const record = match[2] === 'cheer' ? store.addCheer(match[1]) : store.addCheckin(match[1]);
