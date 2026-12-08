@@ -9,6 +9,7 @@ const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
 const yen = amount => `¥${amount.toLocaleString('ja-JP')}`;
 let records = [];
 let filter = 'all';
+let tagFilter = '';
 let busy = false;
 let noticeTimer;
 const dialog = select('#detail');
@@ -83,6 +84,11 @@ function renderStatus(root, record) {
   const multiple = record.target > 1;
   part('.badge').textContent = multiple ? `${mode.period}${record.target}回目標` : mode.label;
   part('.name').textContent = record.author;
+  part('.tags').replaceChildren(...record.tags.map(tag => {
+    const chip = document.createElement('span');
+    chip.textContent = `#${tag}`;
+    return chip;
+  }));
   part('.badges').replaceChildren(...record.badges.slice(0, 3).map(badge => {
     const chip = document.createElement('span');
     chip.textContent = badge.label;
@@ -204,18 +210,51 @@ select('#detail-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 dialog.addEventListener('close', () => document.getElementById(`detail-${dialog.dataset.id}`)?.focus());
 
+function syncTagLimit() {
+  const atLimit = document.querySelectorAll('#tag-options input:checked').length >= 3;
+  for (const input of document.querySelectorAll('#tag-options input')) input.disabled = !input.checked && atLimit;
+}
+
+function renderTagControls(availableTags) {
+  const options = select('#tag-options');
+  if (!options.childElementCount) {
+    for (const tag of availableTags) {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.name = 'tags';
+      input.value = tag;
+      label.append(input, tag);
+      options.append(label);
+    }
+  }
+  const used = new Set(records.flatMap(record => record.tags));
+  if (!used.has(tagFilter)) tagFilter = '';
+  select('#tag-filters').replaceChildren(...['', ...availableTags.filter(tag => used.has(tag))].map(tag => {
+    const button = document.createElement('button');
+    button.dataset.tag = tag;
+    button.textContent = tag || 'すべて';
+    button.onclick = () => { tagFilter = tag; render(); };
+    return button;
+  }));
+}
+
 function render() {
   const order = select('#sort').value;
-  const visible = records.filter(record => filter === 'all' || record.cadence === filter);
+  const keyword = select('#keyword').value.trim().toLowerCase();
+  const visible = records.filter(record => (filter === 'all' || record.cadence === filter)
+    && (!tagFilter || record.tags.includes(tagFilter))
+    && (!keyword || [record.text, record.author, record.witness, ...record.tags].some(value => value?.toLowerCase().includes(keyword))));
   visible.sort((first, second) => order === 'new' ? second.createdAt.localeCompare(first.createdAt) : second[order] - first[order]);
   select('#count').textContent = `${visible.length}件の宣言`;
   for (const button of document.querySelectorAll('[data-filter]')) button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+  for (const button of document.querySelectorAll('[data-tag]')) button.setAttribute('aria-pressed', String(button.dataset.tag === tagFilter));
   const board = select('#board');
   board.replaceChildren(...visible.map(cardFor));
   if (!visible.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = 'まだ宣言がありません。最初の「やります」を宣言してみましょう。';
+    empty.textContent = filter !== 'all' || tagFilter || keyword ? '検索条件に合う宣言がありません。' : 'まだ宣言がありません。最初の「やります」を宣言してみましょう。';
     board.append(empty);
   }
 }
@@ -267,6 +306,7 @@ function renderActivity(entries) {
 async function load() {
   const [data, stats, feed] = await Promise.all([api('declarations'), api('stats'), api('activity')]);
   records = data.declarations;
+  renderTagControls(data.availableTags);
   select('#today').dateTime = data.now;
   select('#today').textContent = data.now.replaceAll('-', '.');
   renderStats(stats);
@@ -296,24 +336,29 @@ function syncGoalInput(resetValue) {
 }
 
 select('#compose').addEventListener('change', event => {
+  if (event.target.name === 'tags') syncTagLimit();
   if (['cadence', 'goalType'].includes(event.target.name)) syncGoalInput(event.target.name === 'cadence');
 });
 select('#compose').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
   mutate(async () => {
-    const input = Object.fromEntries(new FormData(form));
-    await api('declarations', { ...input, target: Number(input.target), goalValue: Number(input.goalValue) });
+    const data = new FormData(form);
+    const input = Object.fromEntries(data);
+    await api('declarations', { ...input, tags: data.getAll('tags'), target: Number(input.target), goalValue: Number(input.goalValue) });
     filter = 'all';
+    tagFilter = ''; select('#keyword').value = '';
     select('#sort').value = 'new';
     await load();
     form.reset();
+    syncTagLimit();
     syncGoalInput(true);
     notify('新しい宣言を公開しました。');
   });
 });
 for (const button of document.querySelectorAll('[data-filter]')) button.addEventListener('click', () => { filter = button.dataset.filter; render(); });
 select('#sort').addEventListener('change', render);
+select('#keyword').addEventListener('input', render);
 for (const button of document.querySelectorAll('[data-days]')) button.addEventListener('click', () => mutate(async () => {
   const days = Number(button.dataset.days);
   await api('demo/advance', { days });
@@ -325,6 +370,7 @@ select('#reset').addEventListener('click', () => {
   mutate(async () => {
     await api('demo/reset', {});
     filter = 'all'; select('#sort').value = 'streak';
+    tagFilter = ''; select('#keyword').value = '';
     await load(); notify('デモを初期状態に戻しました。');
   });
 });

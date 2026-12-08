@@ -30,6 +30,7 @@
         <label>ゴールの種類<select name="goalType"><option value="streak">連続で達成</option><option value="total">累計で達成</option></select></label>
         <label><span>目標値（<span id="goal-unit">日</span>）</span><input type="number" name="goalValue" min="1" max="1000" value="30" required></label>
         <label>証人の名前（任意）<input name="witness" placeholder="例：ハル"></label>
+        <fieldset class="tag-field"><legend>タグ（任意・3つまで）</legend><div id="tag-options"></div></fieldset>
         <button class="primary submit"><svg><use href="#plus"/></svg>宣言する</button>
       </form>
     </section>
@@ -49,7 +50,9 @@
     </section>
     <section aria-labelledby="board-title"><div class="board-heading"><div class="section-title"><svg><use href="#grid"/></svg><h2 id="board-title">みんなの宣言</h2></div><span id="count" aria-live="polite"></span></div>
       <div class="toolbar"><div class="filters" role="group" aria-label="頻度で絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="daily" aria-pressed="false">毎日</button><button data-filter="weekly" aria-pressed="false">毎週</button><button data-filter="monthly" aria-pressed="false">毎月</button></div>
-      <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="pledgeTotal">応援総額順</option><option value="new">新着順</option></select></div>
+      <input id="keyword" type="search" aria-label="キーワード検索" placeholder="宣言文・名前・証人名・タグで検索">
+      <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="pledgeTotal">応援総額順</option><option value="new">新着順</option></select>
+      <div class="tag-row"><span>タグ</span><div id="tag-filters" class="filters" role="group" aria-label="タグで絞り込み"></div></div></div>
       <div id="board" aria-busy="true"><p class="empty">宣言を読み込んでいます…</p></div>
     </section>
     <section class="panel activity" aria-labelledby="activity-title">
@@ -63,7 +66,7 @@
     <div class="card-top"><span class="badge"></span><button id="detail-close" autofocus>閉じる</button></div>
     <h2 id="detail-title"></h2><p class="detail-meta"><span class="name"></span> · 開始日 <time></time></p>
     <dl class="stats"><div><dt>現在の連続</dt><dd class="streak-now"></dd></div><div><dt>最長連続</dt><dd class="longest"></dd></div><div><dt>累計</dt><dd class="count"></dd></div><div><dt>達成率</dt><dd class="rate"></dd></div></dl>
-    <div class="badges"></div>
+    <div class="tags"></div><div class="badges"></div>
     <section class="witness-panel"><h3>証人（モック）</h3>
       <form id="set-witness"><label>証人の名前<input name="witness" required pattern=".*\S.*" title="証人の名前を入力してください"></label><button class="primary">証人を設定</button></form>
       <div id="witness-support" hidden><span class="witness-count" aria-live="polite"></span><button class="witness-cheer">証人として応援</button></div>
@@ -77,7 +80,7 @@
   <template id="card"><article class="panel card">
     <div class="card-top"><span class="badge"></span><span class="serial"></span></div><h3><button class="detail-trigger" aria-haspopup="dialog"></button></h3><div class="author"><span class="avatar" aria-hidden="true"></span><span class="name"></span></div>
     <div class="metrics"><div><strong class="streak"></strong><span class="unit"></span></div><div class="total">累計 <b></b> 回</div></div>
-    <div class="badges"></div>
+    <div class="tags"></div><div class="badges"></div>
     <div class="goal"></div>
     <div class="history"><div class="history-title"><span>チェックイン履歴</span><small></small></div><div class="plot"></div></div>
     <div class="card-bottom"><span class="state"></span><span class="witness-count"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>

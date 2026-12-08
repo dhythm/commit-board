@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { generateSeed } from './seed.js';
 
 const dayMs = 86400000;
+export const TAGS = Object.freeze(['運動', '学習', '仕事', '生活', '健康', '創作', '家族', 'その他']);
 const limits = new Map([['daily', 105], ['weekly', 16], ['monthly', 12]]);
 const maxTargets = { daily: 3, weekly: 7, monthly: 30 };
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
@@ -90,7 +91,7 @@ function describe(record, now, includeFullHistory = false) {
   if (perfect) badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
   const goalProgress = goal.type === 'streak' ? longestStreak : total;
   const goalAchieved = goalProgress >= goal.value;
-  return { ...summary, goal: { ...goal }, goalProgress, goalAchieved, goalAchievedAt, rewardState: goalAchieved ? 'received' : 'escrow',
+  return { ...summary, tags: [...record.tags], goal: { ...goal }, goalProgress, goalAchieved, goalAchievedAt, rewardState: goalAchieved ? 'received' : 'escrow',
     pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0), pledgeCount: pledges.length,
     supporterCount: new Set(pledges.map(pledge => pledge.supporter)).size,
     checkins: [...counts.keys()], currentPeriodKey, currentPeriodCount, currentPeriodDone, streak, total, history,
@@ -104,7 +105,7 @@ export function getDeclaration(id) {
 
 export function listDeclarations() {
   const now = getClock();
-  return { now, declarations: declarations.map(record => describe(record, now)) };
+  return { now, availableTags: TAGS, declarations: declarations.map(record => describe(record, now)) };
 }
 
 function activityEntry({ id, author, text }, type, at, fields) {
@@ -162,7 +163,10 @@ export function createDeclaration(input) {
   if (typeof author !== 'string' || !author.trim() || typeof text !== 'string' || !text.trim() || !limits.has(cadence)) {
     throw new InvalidInput('宣言文、名前、頻度を確認してください。');
   }
-  const { target = 1, goalType = 'streak', goalValue = defaultGoals[cadence] } = input;
+  const { target = 1, goalType = 'streak', goalValue = defaultGoals[cadence], tags = [] } = input;
+  if (!Array.isArray(tags) || tags.length > 3 || new Set(tags).size !== tags.length || !Array.from(tags).every(tag => TAGS.includes(tag))) {
+    throw new InvalidInput('タグは候補から重複なく3つまで選んでください。');
+  }
   if (!Number.isInteger(target) || target < 1 || target > maxTargets[cadence]) {
     throw new InvalidInput(`1周期の目標回数は1〜${maxTargets[cadence]}の整数で指定してください。`);
   }
@@ -171,7 +175,7 @@ export function createDeclaration(input) {
   if (!Number.isInteger(goalValue) || goalValue < 1 || goalValue > max) throw new InvalidInput(`目標値は1〜${max}の整数で指定してください。`);
   const now = getClock();
   const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, target, createdAt: now, checkins: [], cheers: 0,
-    witness: witnessName(input.witness), witnessCheers: 0, goal: { type: goalType, value: goalValue }, pledges: [] };
+    tags: [...tags], witness: witnessName(input.witness), witnessCheers: 0, goal: { type: goalType, value: goalValue }, pledges: [] };
   declarations.unshift(record);
   logActivity(activityEntry(record, 'created', now));
   return describe(record, now);
