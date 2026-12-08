@@ -7,6 +7,8 @@ import {
   addCheckin,
   addCheer,
   addPledge,
+  addReport,
+  addReportComment,
   addWitnessCheer,
   advanceClock,
   createDeclaration,
@@ -41,6 +43,64 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('中間報告', () => {
+  const reader = { id: 'seed-user-2', name: 'サクラ' };
+
+  it('同じ名前でも本人以外は投稿できない', async () => {
+    const { id } = await create();
+    await expect(
+      addReport(id, { ...reader, name: owner.name }, { body: '進捗' }),
+    ).rejects.toThrow('中間報告は宣言者本人のみ投稿できます');
+    expect((await getDeclaration(id))?.reports).toEqual([]);
+    expect((await getActivity(1)).activity[0].type).toBe('created');
+  });
+
+  it('本文をtrimして保存し、詳細では新しい順、フィードでは本文付きで返す', async () => {
+    const { id } = await create();
+    for (const body of ['  ', '本'.repeat(501)])
+      await expect(addReport(id, owner, { body })).rejects.toThrow(
+        InvalidInput,
+      );
+    const body = '📖'.repeat(500);
+    await addReport(id, owner, { body: ` ${body} ` });
+    const result = await addReport(id, owner, { body: '続' });
+    expect(result?.reports.map((report) => report.body)).toEqual(['続', body]);
+    expect((await getDeclaration(id))?.reports).toEqual(result?.reports);
+    expect(
+      (await listDeclarations()).declarations.find(
+        (record) => record.id === id,
+      ),
+    ).not.toHaveProperty('reports');
+    expect((await getActivity(2)).activity).toMatchObject([
+      { type: 'report', declarationId: id, body: '続' },
+      { type: 'report', declarationId: id, body },
+    ]);
+  });
+
+  it('本人も他者も応援でき、コメントは古い順で対象の報告だけに付く', async () => {
+    const { id } = await create();
+    const result = await addReport(id, owner, { body: '読了' });
+    const reportId = result!.reports[0].id;
+    expect(
+      await addReportComment('seed-1', reportId, reader, { body: '別の宣言' }),
+    ).toBeNull();
+    for (const body of [' ', '本'.repeat(201)])
+      await expect(
+        addReportComment(id, reportId, reader, { body }),
+      ).rejects.toThrow(InvalidInput);
+    const body = '👏'.repeat(200);
+    await addReportComment(id, reportId, reader, { body: ` ${body} ` });
+    const detail = await addReportComment(id, reportId, owner, {
+      body: 'ありがとう',
+    });
+    expect(detail?.reports[0].comments).toMatchObject([
+      { author: reader.name, body },
+      { author: owner.name, body: 'ありがとう' },
+    ]);
+    expect((await getDeclaration(id))?.reports).toEqual(detail?.reports);
+  });
+});
 
 describe('宣言者のプロフィール', () => {
   const takumi = { id: 'seed-user-7', name: 'タクミ' };

@@ -61,6 +61,7 @@ function Declaration({ id }: { id: string }) {
     >
       <DetailView
         record={record}
+        userId={board?.user?.id}
         act={detailAct}
         notify={notify}
         stamped={stampOf(id)}

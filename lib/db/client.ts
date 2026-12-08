@@ -17,6 +17,9 @@ async function connect() {
     const db = drizzle(client);
     await db.transaction(async (tx) => {
       await tx.execute(
+        sql`ALTER TABLE activity ADD COLUMN IF NOT EXISTS body text`,
+      );
+      await tx.execute(
         sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS user_id text REFERENCES "user"`,
       );
       if (!(await tx.select().from(meta).limit(1)).length)

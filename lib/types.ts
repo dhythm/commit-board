@@ -44,6 +44,18 @@ export interface CreateDeclarationInput extends WitnessInput {
   goalType?: GoalType;
   goalValue?: number;
 }
+interface ReportComment {
+  id: number;
+  author: string;
+  body: string;
+  at: string;
+}
+export interface ProgressReport {
+  id: number;
+  body: string;
+  at: string;
+  comments: ReportComment[];
+}
 export interface DeclarationRecord {
   userId: string | null;
   visibility: Visibility;
@@ -60,6 +72,7 @@ export interface DeclarationRecord {
   witnessCheers: number;
   goal: Goal;
   pledges: Pledge[];
+  reports: ProgressReport[];
 }
 export interface HistoryCell {
   key: string;
@@ -72,7 +85,10 @@ export interface Badge {
   id: string;
   label: string;
 }
-export interface DeclarationSummary extends Omit<DeclarationRecord, 'pledges'> {
+export interface DeclarationSummary extends Omit<
+  DeclarationRecord,
+  'pledges' | 'reports'
+> {
   goalProgress: number;
   goalAchieved: boolean;
   goalAchievedAt: string | null;
@@ -93,6 +109,7 @@ export interface DeclarationSummary extends Omit<DeclarationRecord, 'pledges'> {
 export interface DeclarationDetail extends DeclarationSummary {
   fullHistory: HistoryCell[];
   pledges: Pledge[];
+  reports: ProgressReport[];
 }
 export interface UserProfile {
   user: Pick<SessionUser, 'id' | 'name'>;
@@ -111,6 +128,7 @@ export interface DeclarationList {
 }
 export type ActivityEvent =
   | { type: 'created' | 'goal' }
+  | { type: 'report'; body: string }
   | { type: 'checkin'; completed: boolean }
   | ({ type: 'pledge' } & PledgeInput)
   | { type: 'witness'; witness: string };

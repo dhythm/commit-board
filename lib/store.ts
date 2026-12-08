@@ -10,6 +10,8 @@ import {
   declarations,
   meta,
   pledges,
+  reports,
+  reportComments,
   users,
 } from './db/schema';
 import { activityEntry, dayMs, describe, periodStart } from './domain';
@@ -43,8 +45,11 @@ async function offsetDays(db: PgliteDatabase) {
   const [row] = await db.select().from(meta).where(eq(meta.key, 'offsetDays'));
   return Number(row.value);
 }
+function timestampAt(offset: number) {
+  return new Date(Date.now() + offset * dayMs).toISOString();
+}
 function clockAt(offset: number) {
-  return new Date(Date.now() + offset * dayMs).toISOString().slice(0, 10);
+  return timestampAt(offset).slice(0, 10);
 }
 async function readClock(db: PgliteDatabase) {
   return clockAt(await offsetDays(db));
@@ -59,11 +64,14 @@ async function withRecord<Result>(
     db: PgliteDatabase,
     record: DeclarationRecord,
     now: string,
+    timestamp: string,
   ) => Promise<Result> | Result,
 ) {
   return transaction(async (db) => {
     const [record] = await readRecords(db, eq(declarations.id, id));
-    return record ? operation(db, record, await readClock(db)) : null;
+    if (!record) return null;
+    const timestamp = timestampAt(await offsetDays(db));
+    return operation(db, record, timestamp.slice(0, 10), timestamp);
   });
 }
 export async function getDeclaration(id: string, viewerUserId?: string) {
@@ -148,12 +156,15 @@ export async function getActivity(limit: number | string = 30) {
         ({
           type,
           completed,
+          body,
           witness,
           supporter,
           amount,
           ...entry
         }): ActivityEntry => {
           switch (type) {
+            case 'report':
+              return { ...entry, type, body: body! };
             case 'checkin':
               return { ...entry, type, completed: completed! };
             case 'witness':
@@ -327,6 +338,7 @@ export async function createDeclaration(
       witnessCheers: 0,
       goal: { type: goalType, value: goalValue },
       pledges: [],
+      reports: [],
     };
     await insertRecord(db, record);
     await db
@@ -335,6 +347,53 @@ export async function createDeclaration(
     return describe(record, now);
   });
 }
+function postBody(input: Raw<{ body: string }>, limit: number) {
+  const body = typeof input?.body === 'string' ? input.body.trim() : '';
+  if (!body || Array.from(body).length > limit)
+    throw new InvalidInput(`本文は1〜${limit}文字で入力してください。`);
+  return body;
+}
+
+export async function addReport(
+  id: string,
+  user: Pick<SessionUser, 'id' | 'name'>,
+  input: Raw<{ body: string }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    if (record.userId !== user.id)
+      throw new InvalidInput('中間報告は宣言者本人のみ投稿できます');
+    const body = postBody(input, 500);
+    const [report] = await db
+      .insert(reports)
+      .values({ declarationId: id, body, at })
+      .returning({ id: reports.id });
+    record.reports.unshift({ ...report, body, at, comments: [] });
+    await db
+      .insert(activity)
+      .values(activityEntry(record, now, { type: 'report', body }));
+    return describe(record, now, true);
+  });
+}
+
+export async function addReportComment(
+  id: string,
+  reportId: number,
+  user: Pick<SessionUser, 'id' | 'name'>,
+  input: Raw<{ body: string }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    const report = record.reports.find((entry) => entry.id === reportId);
+    if (!report) return null;
+    const comment = { author: user.name, body: postBody(input, 200), at };
+    const [row] = await db
+      .insert(reportComments)
+      .values({ reportId, ...comment })
+      .returning({ id: reportComments.id });
+    report.comments.push({ ...row, ...comment });
+    return describe(record, now, true);
+  });
+}
+
 export async function addCheckin(id: string) {
   return withRecord(id, async (db, record, now) => {
     const before = describe(record, now);

@@ -55,7 +55,7 @@ export function describe(
   now: string,
   includeFullHistory = false,
 ): DeclarationSummary | DeclarationDetail {
-  const { pledges, goal, ...summary } = record;
+  const { pledges, reports, goal, ...summary } = record;
   const { cadence, target } = summary;
   const start = periodStart(record.createdAt, cadence);
   const counts = new Map<string, number>();
@@ -148,6 +148,7 @@ export function describe(
     badges,
     ...(includeFullHistory && {
       fullHistory,
+      reports,
       pledges: pledges.map((pledge) => ({ ...pledge })).reverse(),
     }),
   };
@@ -166,6 +167,10 @@ export function seedData(now: string) {
   const entries = [];
   for (const record of records) {
     entries.push(activityEntry(record, record.createdAt, { type: 'created' }));
+    for (const { at, body } of record.reports)
+      entries.push(
+        activityEntry(record, at.slice(0, 10), { type: 'report', body }),
+      );
     for (const pledge of record.pledges)
       entries.push(
         activityEntry(record, pledge.at, { type: 'pledge', ...pledge }),

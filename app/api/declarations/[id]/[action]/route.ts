@@ -14,6 +14,8 @@ export function POST(
     const { id, action } = await params;
     if (!(await store.getDeclaration(id, user.id))) return null;
     switch (action) {
+      case 'report':
+        return store.addReport(id, user, await readBody(request));
       case 'visibility':
         return store.setVisibility(id, await readBody(request));
       case 'checkin':

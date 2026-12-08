@@ -307,6 +307,14 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 #login-dialog::backdrop { background: rgba(36, 41, 43, .55); }
 .detail-body { position: relative; display: grid; gap: 20px; padding: clamp(20px, 4vw, 40px); overflow-wrap: anywhere; }
 .detail-body > * { min-width: 0; }
+.reports, .report-card, .report-form { display: grid; gap: 12px; }
+.report-card { padding: 16px; border: 1px solid var(--rule); border-left: 3px solid var(--shu); border-radius: 4px; background: var(--paper-2); }
+.report-card time { font-size: 12px; color: var(--nezumi); }
+.report-card p { white-space: pre-wrap; }
+.report-card h4 { margin: 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+.report-card ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.report-form textarea { width: 100%; padding: 10px; resize: vertical; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); font: 400 1rem var(--gothic); color: var(--sumi); }
+.report-form button { justify-self: start; }
 .detail-body .mangan { top: 92px; right: clamp(20px, 4vw, 40px); width: 72px; height: 72px; font-size: 18px; }
 .achieved #detail-title { padding-right: 84px; }
 #detail-close { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 14px 0 10px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; }

@@ -235,6 +235,30 @@ export function generateSeed(
         witnessCheers,
         goal: { type, value },
         pledges,
+        reports:
+          index < 2
+            ? [
+                {
+                  id: index + 1,
+                  body:
+                    index === 0
+                      ? '今週は坂道も歩かずに走れました。'
+                      : '毎晩少しずつ読み進めて、一冊読み終えました。',
+                  at: `${today}T00:00:00.000Z`,
+                  comments:
+                    index === 0
+                      ? [
+                          {
+                            id: 1,
+                            author: seedUsers[1].name,
+                            body: '坂道完走おめでとう！',
+                            at: `${today}T00:00:00.000Z`,
+                          },
+                        ]
+                      : [],
+                },
+              ]
+            : [],
       };
     },
   );

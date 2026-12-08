@@ -491,6 +491,10 @@ function activityMessage(entry: ActivityEntry) {
   switch (type) {
     case 'created':
       return `${subject}を宣言しました`;
+    case 'report': {
+      const characters = Array.from(entry.body);
+      return `${subject}の中間報告を投稿しました：${characters.slice(0, 40).join('')}${characters.length > 40 ? '…' : ''}`;
+    }
     case 'checkin':
       return `${subject}にチェックインしました${entry.completed ? '（今周期の目標を達成）' : ''}`;
     case 'goal':

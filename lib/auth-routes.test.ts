@@ -6,6 +6,7 @@ import { GET as me } from '../app/api/auth/me/route';
 import { GET as list, POST as create } from '../app/api/declarations/route';
 import { GET as detail } from '../app/api/declarations/[id]/route';
 import { POST as act } from '../app/api/declarations/[id]/[action]/route';
+import { POST as comment } from '../app/api/declarations/[id]/reports/[reportId]/comments/route';
 import { sessionCookie } from './auth';
 
 function request(path: string, body?: unknown, cookie = '') {
@@ -33,6 +34,7 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
     'witness',
     'witness-cheer',
     'visibility',
+    'report',
   ]) {
     expect(
       (
@@ -57,6 +59,29 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
   expect(response.status).toBe(201);
   const record = await response.json();
   expect(record).toMatchObject({ author: 'ユウタ', userId });
+  const reportPath = `declarations/${record.id}/report`;
+  const report = await act(request(reportPath, { body: '途中経過' }, cookie), {
+    params: Promise.resolve({ id: record.id, action: 'report' }),
+  });
+  expect(report.status).toBe(200);
+  const reportId = String((await report.json()).reports[0].id);
+  const commentPath = `declarations/${record.id}/reports/${reportId}/comments`;
+  const context = { params: Promise.resolve({ id: record.id, reportId }) };
+  expect(
+    (await comment(request(commentPath, { body: '応援' }), context)).status,
+  ).toBe(401);
+  const reader = await login(
+    request('auth/mock-login', { provider: 'line', userId: 'seed-user-2' }),
+  );
+  const readerCookie = `${sessionCookie}=${reader.cookies.get(sessionCookie)!.value}`;
+  expect(
+    (
+      await comment(
+        request(commentPath, { body: '応援' }, readerCookie),
+        context,
+      )
+    ).status,
+  ).toBe(404);
   const path = `declarations/${record.id}?viewer=${userId}`;
   const params = Promise.resolve({ id: record.id });
   expect((await detail(request(path), { params })).status).toBe(404);

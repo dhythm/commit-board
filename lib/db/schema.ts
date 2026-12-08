@@ -98,6 +98,23 @@ export const pledges = pgTable('pledges', {
   at: text().notNull(),
 });
 
+export const reports = pgTable('reports', {
+  id: serial().primaryKey(),
+  declarationId: declarationId(),
+  body: text().notNull(),
+  at: text().notNull(),
+});
+
+export const reportComments = pgTable('report_comments', {
+  id: serial().primaryKey(),
+  reportId: integer('report_id')
+    .notNull()
+    .references(() => reports.id, { onDelete: 'cascade' }),
+  author: text().notNull(),
+  body: text().notNull(),
+  at: text().notNull(),
+});
+
 export const activity = pgTable('activity', {
   seq: serial().primaryKey(),
   at: text().notNull(),
@@ -106,6 +123,7 @@ export const activity = pgTable('activity', {
   author: text().notNull(),
   text: text().notNull(),
   completed: boolean(),
+  body: text(),
   witness: text(),
   supporter: text(),
   amount: integer(),
@@ -145,9 +163,17 @@ export const createTables = `
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
     supporter text NOT NULL, amount integer NOT NULL, at text NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS reports (
+    id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
+    body text NOT NULL, at text NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS report_comments (
+    id serial PRIMARY KEY, report_id integer NOT NULL REFERENCES reports ON DELETE CASCADE,
+    author text NOT NULL, body text NOT NULL, at text NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS activity (
     seq serial PRIMARY KEY, at text NOT NULL, type text NOT NULL, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
-    author text NOT NULL, text text NOT NULL, completed boolean, witness text, supporter text, amount integer
+    author text NOT NULL, text text NOT NULL, completed boolean, witness text, supporter text, amount integer, body text
   );
   CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value text NOT NULL);
 `;

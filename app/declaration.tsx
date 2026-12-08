@@ -15,6 +15,11 @@ export type Act = (
   id: string,
   ...args:
     | [action: 'pledge', data: PledgeInput, message?: string]
+    | [
+        action: 'report' | `reports/${number}/comments`,
+        data: { body: string },
+        message?: string,
+      ]
     | [action: 'visibility', data: { visibility: Visibility }, message?: string]
     | [action: 'witness', data: WitnessInput, message?: string]
     | [
@@ -356,13 +361,65 @@ export function Card({
   );
 }
 
+function ReportForm({
+  id,
+  reportId,
+  act,
+}: {
+  id: string;
+  reportId?: number;
+  act: Act;
+}) {
+  const isReport = reportId === undefined;
+  const label = isReport ? '中間報告' : '応援コメント';
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (
+      await act(
+        id,
+        isReport ? 'report' : `reports/${reportId}/comments`,
+        { body: String(new FormData(form).get('body')) },
+        `${label}を投稿しました。`,
+      )
+    )
+      form.reset();
+  }
+  return (
+    <form className="report-form" onSubmit={submit}>
+      <label className="field">
+        {label}の本文（{isReport ? 500 : 200}文字まで）
+        {isReport ? (
+          <textarea name="body" rows={3} required />
+        ) : (
+          <input name="body" required />
+        )}
+      </label>
+      <button className="primary">{label}を投稿</button>
+    </form>
+  );
+}
+
+function PostTime({ at }: { at: string }) {
+  return (
+    <time dateTime={at}>
+      {new Date(at).toLocaleString('ja-JP', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })}
+    </time>
+  );
+}
+
 export function DetailView({
   notify,
   record,
   act,
   stamped,
+  userId,
 }: Stamp & {
   record: DeclarationDetail;
+  userId?: string | null;
   act: Act;
   notify: (message: string) => void;
 }) {
@@ -427,6 +484,30 @@ export function DetailView({
       <Chips record={record} />
       <History record={record} detail stamped={stamped} />
       <Actions record={record} act={act} detail />
+      <section className="reports" aria-labelledby="reports-title">
+        <h3 id="reports-title">中間報告</h3>
+        {userId && userId === record.userId && <ReportForm id={id} act={act} />}
+        {!record.reports.length && <p>まだ中間報告はありません。</p>}
+        {record.reports.map((report) => (
+          <article key={report.id} className="report-card">
+            <PostTime at={report.at} />
+            <p>{report.body}</p>
+            <h4>応援コメント（{report.comments.length}件）</h4>
+            {report.comments.length > 0 && (
+              <ul>
+                {report.comments.map((comment) => (
+                  <li key={comment.id}>
+                    <strong>{comment.author}さん</strong>{' '}
+                    <PostTime at={comment.at} />
+                    <p>{comment.body}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {userId && <ReportForm id={id} reportId={report.id} act={act} />}
+          </article>
+        ))}
+      </section>
       <Goal record={record} detail act={act} />
       <section className="witness-panel visibility-panel">
         <h3>公開範囲</h3>

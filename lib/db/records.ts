@@ -2,13 +2,15 @@ import { desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { seedData } from '../domain';
 import { seedUsers } from '../seed';
-import type { DeclarationRecord } from '../types';
+import type { DeclarationRecord, ProgressReport } from '../types';
 import {
   activity,
   checkins,
   declarations,
   meta,
   pledges,
+  reports,
+  reportComments,
   users,
 } from './schema';
 
@@ -16,7 +18,13 @@ export async function insertRecord(
   db: PgliteDatabase,
   record: DeclarationRecord,
 ) {
-  const { checkins: keys, pledges: gifts, goal, ...row } = record;
+  const {
+    checkins: keys,
+    pledges: gifts,
+    reports: updates,
+    goal,
+    ...row
+  } = record;
   await db
     .insert(declarations)
     .values({ ...row, goalType: goal.type, goalValue: goal.value });
@@ -28,6 +36,21 @@ export async function insertRecord(
     await db
       .insert(pledges)
       .values(gifts.map((gift) => ({ declarationId: row.id, ...gift })));
+  for (const { body, at, comments } of updates) {
+    const [report] = await db
+      .insert(reports)
+      .values({ declarationId: row.id, body, at })
+      .returning({ id: reports.id });
+    if (comments.length)
+      await db.insert(reportComments).values(
+        comments.map(({ author, body, at }) => ({
+          reportId: report.id,
+          author,
+          body,
+          at,
+        })),
+      );
+  }
 }
 
 export async function insertSeedUsers(db: PgliteDatabase) {
@@ -43,7 +66,7 @@ export async function insertSeedUsers(db: PgliteDatabase) {
 
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE declarations, checkins, pledges, activity, meta, "user", session, account RESTART IDENTITY`,
+    sql`TRUNCATE declarations, checkins, pledges, reports, report_comments, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
   await insertSeedUsers(db);
@@ -68,6 +91,7 @@ export async function readRecords(db: PgliteDatabase, condition: SQL) {
       goal: { type: goalType, value: goalValue },
       checkins: [],
       pledges: [],
+      reports: [],
     });
   }
   if (!records.size) return [];
@@ -87,5 +111,36 @@ export async function readRecords(db: PgliteDatabase, condition: SQL) {
     .orderBy(pledges.id);
   for (const { declarationId, supporter, amount, at } of gifts)
     records.get(declarationId)!.pledges.push({ supporter, amount, at });
+  const updates = await db
+    .select({ report: reports, comment: reportComments })
+    .from(reports)
+    .innerJoin(declarations, eq(reports.declarationId, declarations.id))
+    .leftJoin(reportComments, eq(reportComments.reportId, reports.id))
+    .where(condition)
+    .orderBy(
+      desc(reports.at),
+      desc(reports.id),
+      reportComments.at,
+      reportComments.id,
+    );
+  const byId = new Map<number, ProgressReport>();
+  for (const {
+    report: { declarationId, id, body, at },
+    comment,
+  } of updates) {
+    let report = byId.get(id);
+    if (!report) {
+      report = { id, body, at, comments: [] };
+      byId.set(id, report);
+      records.get(declarationId)!.reports.push(report);
+    }
+    if (comment)
+      report.comments.push({
+        id: comment.id,
+        author: comment.author,
+        body: comment.body,
+        at: comment.at,
+      });
+  }
   return [...records.values()];
 }
