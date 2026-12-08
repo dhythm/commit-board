@@ -1,14 +1,34 @@
 import { useState } from 'react';
 import { modes, defaultGoals, yen } from './board-format.js';
 
+const weekdays = '日月火水木金土';
+
+function weekdayOf(isoDate) {
+  const day = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
+  return Number.isNaN(day) ? '' : `（${weekdays[day]}）`;
+}
+
 export function Header({ today, advance, reset }) {
-  return <header>
-    <div className="top"><div className="wrap top-inner">
-      <div className="brand"><span className="logo"><svg><use href="#leaf" /></svg></span>commit-board</div>
-      <div className="clock"><span className="date"><svg><use href="#calendar" /></svg><span>デモ時計</span><time id="today" dateTime={today}>{today?.replaceAll('-', '.') ?? '—'}</time></span><div className="clock-buttons"><button data-days="1" onClick={() => advance(1)}>+1日</button><button data-days="7" onClick={() => advance(7)}>+1週</button><button id="reset" onClick={reset}>リセット</button></div></div>
-    </div></div>
-    <div className="wrap hero"><div><p className="eyebrow"><i /> COMMITMENT JOURNAL</p><h1>公言ボード</h1><p className="intro">「やります」を宣言して、日々の実行を記録しよう。</p></div><img className="garden" src="/garden.svg" alt="" width="246" height="85" /></div>
-  </header>;
+  return <header className="top"><div className="wrap top-inner">
+    <div className="brand"><span className="brand-seal" aria-hidden="true">公言</span><span className="brand-name">公言ボード</span><span className="brand-sub">commit-board</span></div>
+    <div className="clock" role="group" aria-label="デモ時計">
+      <span className="date"><span className="clock-label">デモ時計</span><time id="today" dateTime={today}>{today?.replaceAll('-', '.') ?? '—'}</time><span className="weekday" aria-hidden="true">{today ? weekdayOf(today) : ''}</span></span>
+      <div className="clock-buttons"><button data-days="1" onClick={() => advance(1)}>+1日</button><button data-days="7" onClick={() => advance(7)}>+1週</button><button id="reset" onClick={reset}>リセット</button></div>
+    </div>
+  </div></header>;
+}
+
+// 見本のスタンプカード。押印の仕組みを最初の画面で見せる唯一の装飾。
+const sample = [['月', -8], ['火', 6], ['水', -3], ['木', 9], ['金', -6], ['土', null], ['日', null]];
+
+export function Intro() {
+  return <div className="intro-block">
+    <h1>公言ボード</h1>
+    <p className="intro">やると決めたことを、みんなの前で宣言する。やった日には、ハンコを押す。</p>
+    <ol className="sample-card" aria-hidden="true">{sample.map(([day, tilt], index) => <li key={day} className={tilt === null ? (index === 5 ? 'today' : '') : 'stamped'} style={tilt === null ? undefined : { '--tilt': `${tilt}deg` }}>
+      <span className="sample-mark">{tilt === null ? (index === 5 ? '今日' : '') : '済'}</span><span className="sample-day">{day}</span>
+    </li>)}</ol>
+  </div>;
 }
 
 export function Compose({ availableTags, create }) {
@@ -32,24 +52,36 @@ export function Compose({ availableTags, create }) {
       setCadence('daily'); setTarget('1'); setGoalType('streak'); setGoalValue(defaultGoals.daily); setTags([]);
     }
   }
-  return <section className="panel compose" aria-labelledby="compose-title"><div className="section-title"><span className="icon-box"><svg><use href="#edit" /></svg></span><h2 id="compose-title">新しい宣言</h2></div>
-    <form id="compose" onSubmit={submit}><label>宣言文<input name="text" required placeholder="例：毎朝15分、散歩する" /></label><label>名前<input name="author" required placeholder="例：ユウタ" autoComplete="nickname" /></label>
-      <fieldset><legend>頻度</legend><div className="segments">{Object.entries(modes).map(([value, mode]) => <label key={value}><input type="radio" name="cadence" value={value} checked={cadence === value} onChange={() => changeCadence(value)} /><span>{mode.label}</span></label>)}</div></fieldset>
-      <label><span>1周期の目標回数（<span id="target-unit">1〜{maxTarget}回/{period}</span>）</span><input type="number" name="target" min="1" max={maxTarget} step="1" value={target} onChange={event => setTarget(event.target.value)} required /></label>
-      <label>ゴールの種類<select name="goalType" value={goalType} onChange={event => setGoalType(event.target.value)}><option value="streak">連続で達成</option><option value="total">累計で達成</option></select></label>
-      <label><span>目標値（<span id="goal-unit">{goalType === 'streak' ? unit : '回'}</span>）</span><input type="number" name="goalValue" min="1" max={goalType === 'streak' ? 1000 : 10000} value={goalValue} onChange={event => setGoalValue(event.target.value)} required /></label>
-      <label>証人の名前（任意）<input name="witness" placeholder="例：ハル" /></label>
-      <fieldset className="tag-field"><legend>タグ（任意・3つまで）</legend><div id="tag-options">{availableTags.map(tag => <label key={tag}><input type="checkbox" name="tags" value={tag} checked={tags.includes(tag)} disabled={tags.length >= 3 && !tags.includes(tag)} onChange={event => setTags(event.target.checked ? [...tags, tag] : tags.filter(value => value !== tag))} />{tag}</label>)}</div></fieldset>
-      <button className="primary submit"><svg><use href="#plus" /></svg>宣言する</button>
+  return <section className="sheet compose" aria-labelledby="compose-title"><h2 id="compose-title">新しい宣言</h2>
+    <form id="compose" onSubmit={submit}>
+      <div className="vow">
+        <div className="vow-line">
+          <label className="blank blank-name"><input name="author" required placeholder="ユウタ" autoComplete="nickname" /><span className="caption">名前</span></label><span className="vow-word">は、</span>
+        </div>
+        <div className="vow-line">
+          <label className="blank blank-text"><input name="text" required placeholder="毎朝15分、散歩する" /><span className="caption">宣言文</span></label><span className="vow-word">を、</span>
+        </div>
+        <div className="vow-line">
+          <fieldset className="cadence"><legend className="sr-only">頻度</legend><div className="segments">{Object.entries(modes).map(([value, mode]) => <label key={value}><input type="radio" name="cadence" value={value} checked={cadence === value} onChange={() => changeCadence(value)} /><span>{mode.label}</span></label>)}</div><span className="caption" aria-hidden="true">頻度</span></fieldset>
+          <span className="vow-tail"><label className="blank blank-num"><input type="number" name="target" min="1" max={maxTarget} step="1" value={target} onChange={event => setTarget(event.target.value)} required /><span className="caption">1周期の目標回数（<span id="target-unit">1〜{maxTarget}回/{period}</span>）</span></label><span className="vow-word">回、やります。</span></span>
+        </div>
+      </div>
+      <div className="terms">
+        <label className="field">ゴールの種類<select name="goalType" value={goalType} onChange={event => setGoalType(event.target.value)}><option value="streak">連続で達成</option><option value="total">累計で達成</option></select></label>
+        <label className="field"><span>目標値（<span id="goal-unit">{goalType === 'streak' ? unit : '回'}</span>）</span><input type="number" name="goalValue" min="1" max={goalType === 'streak' ? 1000 : 10000} value={goalValue} onChange={event => setGoalValue(event.target.value)} required /></label>
+        <label className="field">証人の名前（任意）<input name="witness" placeholder="ハル" /></label>
+        <fieldset className="tag-field"><legend>タグ（任意・3つまで）</legend><div id="tag-options">{availableTags.map(tag => <label key={tag}><input type="checkbox" name="tags" value={tag} checked={tags.includes(tag)} disabled={tags.length >= 3 && !tags.includes(tag)} onChange={event => setTags(event.target.checked ? [...tags, tag] : tags.filter(value => value !== tag))} /><span>{tag}</span></label>)}</div></fieldset>
+        <button className="seal-button submit">宣言する</button>
+      </div>
     </form>
   </section>;
 }
 
 export function Overview({ stats }) {
   const top = stats?.topStreak;
-  return <section className="panel overview" aria-labelledby="overview-title"><h2 id="overview-title">みんなの統計</h2>
+  return <section className="ledger overview" aria-labelledby="overview-title"><h2 id="overview-title">みんなの統計</h2>
     <dl className="stats overview-tiles">
-      <div><dt>今周期の達成率</dt><dd><strong id="period-rate">{stats ? `${stats.currentPeriodRate.toFixed(1)}%` : '—'}</strong><small id="period-count">{stats && `達成済み ${stats.currentPeriodDone} / 全 ${stats.totalDeclarations} 件`}</small></dd></div>
+      <div className="lead"><dt>今周期の達成率</dt><dd><strong id="period-rate">{stats ? `${stats.currentPeriodRate.toFixed(1)}%` : '—'}</strong><small id="period-count">{stats && `達成済み ${stats.currentPeriodDone} / 全 ${stats.totalDeclarations} 件`}</small></dd></div>
       <div><dt>継続中の宣言</dt><dd id="active-streaks">{stats ? `${stats.activeStreaks}件` : '—'}</dd></div>
       <div><dt>最長ストリーク</dt><dd><strong id="top-streak">{top ? `${top.streak}${modes[top.cadence].unit}` : '—'}</strong><small id="top-author">{stats && (top?.author ?? '宣言なし')}</small></dd></div>
       <div><dt>累計チェックイン</dt><dd id="total-checkins">{stats ? `${stats.totalCheckins}回` : '—'}</dd></div>
@@ -57,7 +89,7 @@ export function Overview({ stats }) {
       <div><dt>ゴール達成</dt><dd id="achieved-count">{stats ? `${stats.achievedCount}件` : '—'}</dd></div>
       <div><dt>今週パーフェクト</dt><dd><strong id="perfect-week">{stats ? `${stats.perfectThisWeek}件` : '—'}</strong><small>毎日の宣言</small></dd></div>
       <div><dt>今月パーフェクト</dt><dd><strong id="perfect-month">{stats ? `${stats.perfectThisMonth}件` : '—'}</strong><small>毎日の宣言</small></dd></div>
-      <div><dt>ストリーク分布</dt><dd><ul id="distribution">{stats?.streakDistribution.map(({ label, count }) => <li key={label}>{label}<span aria-hidden="true" style={{ width: `${count / (stats.totalDeclarations || 1) * 100}%` }} />{count}件</li>)}</ul></dd></div>
+      <div className="wide"><dt>ストリーク分布</dt><dd><ul id="distribution">{stats?.streakDistribution.map(({ label, count }) => <li key={label}><span className="dist-label">{label}</span><span className="dist-bar" aria-hidden="true" style={{ width: `${count / (stats.totalDeclarations || 1) * 100}%` }} /><span className="dist-count">{count}件</span></li>)}</ul></dd></div>
     </dl>
   </section>;
 }
@@ -72,8 +104,8 @@ export function MyBoard({ authors, author, selectAuthor, mine, hidden }) {
     ['達成時に届く応援', yen(mine.reduce((sum, record) => sum + (record.goalAchieved ? 0 : record.pledgeTotal), 0))],
     ['最長ストリーク', longest ? `${longest.longestStreak}${modes[longest.cadence].unit}` : '—']
   ];
-  return <div id="my-board" className="panel" hidden={hidden}>
-    <label>自分として見る宣言者（モック）<select id="my-author" value={author} onChange={event => selectAuthor(event.target.value)} disabled={!authors.length}>{authors.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
+  return <div id="my-board" className="sheet" hidden={hidden}>
+    <label className="field">自分として見る宣言者（モック）<select id="my-author" value={author} onChange={event => selectAuthor(event.target.value)} disabled={!authors.length}>{authors.map(name => <option key={name} value={name}>{name}</option>)}</select></label>
     <dl id="my-summary" className="stats overview-tiles">{tiles.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </div>;
 }
@@ -90,7 +122,7 @@ function activityMessage({ type, author, text, completed, supporter, amount, wit
 }
 
 export function Activity({ entries }) {
-  return <section className="panel activity" aria-labelledby="activity-title"><h2 id="activity-title">最近の動き</h2>
-    <ol id="activity-list">{entries?.map(entry => <li key={entry.seq} data-type={entry.type}><span>{activityMessage(entry)}</span><time dateTime={entry.at}>{entry.at.replaceAll('-', '.')}</time></li>)}</ol><p id="activity-empty" hidden={entries?.length !== 0}>まだ動きはありません。</p>
+  return <section className="ledger activity" aria-labelledby="activity-title"><h2 id="activity-title">最近の動き</h2>
+    <ol id="activity-list">{entries?.map(entry => <li key={entry.seq} data-type={entry.type}><span>{activityMessage(entry)}</span><time dateTime={entry.at}>{entry.at.slice(5).replace('-', '/')}</time></li>)}</ol><p id="activity-empty" hidden={entries?.length !== 0}>まだ動きはありません。宣言やチェックインをすると、ここに並びます。</p>
   </section>;
 }

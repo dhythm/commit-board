@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { achievedPeriodStart, modes } from './board-format.js';
-import { Header, Compose, Overview, MyBoard, Activity } from './board-sections.jsx';
+import { Header, Intro, Compose, Overview, MyBoard, Activity } from './board-sections.jsx';
 import { Card, Detail } from './declaration.jsx';
 
 const views = { all: 'みんなの宣言', gallery: '達成ギャラリー', mine: 'マイボード' };
@@ -31,6 +31,7 @@ export default function Page() {
   const [keyword, setKeyword] = useState('');
   const [order, setOrder] = useState('streak');
   const [tagFilter, setTagFilter] = useState('');
+  const [stamped, setStamped] = useState(null);
 
   const notify = useCallback(message => {
     clearTimeout(noticeTimer.current);
@@ -70,6 +71,7 @@ export default function Page() {
     return mutate(async () => {
       await api(`declarations/${id}/${action}`, data);
       await load();
+      if (action === 'checkin') setStamped({ id, at: Date.now() });
       if (dialog.current?.open) {
         const updated = await api(`declarations/${id}`);
         if (dialog.current?.open) setDetail(updated);
@@ -140,24 +142,30 @@ export default function Page() {
   }
   if (!board) empty = failed ? '宣言を読み込めませんでした。ページを再読み込みしてください。' : '宣言を読み込んでいます…';
 
+  const stampOf = id => (stamped && id && stamped.id === id ? stamped.at : null);
+
   return <>
     <Header today={board?.now} advance={advance} reset={reset} />
     <main className="wrap">
-      <Compose availableTags={tags} create={create} /><Overview stats={board?.stats} />
-      <section aria-labelledby="board-title"><div className="board-heading"><div className="section-title"><svg><use href="#grid" /></svg><h2 id="board-title">{views[view]}</h2></div><span id="count" aria-live="polite">{board && `${visible.length}件の宣言`}</span></div>
-        <div className="filters board-views" role="group" aria-label="ボードの表示切り替え">{Object.entries(views).map(([value, label]) => <button key={value} data-view={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</div>
-        <MyBoard authors={authors} author={author} selectAuthor={setAuthor} mine={mine} hidden={view !== 'mine'} />
-        <div className="toolbar" hidden={view !== 'all'}><div className="filters" role="group" aria-label="頻度で絞り込み">{['all', ...Object.keys(modes)].map(value => <button key={value} data-filter={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{modes[value]?.label ?? 'すべて'}</button>)}</div>
-          <input id="keyword" type="search" aria-label="キーワード検索" placeholder="宣言文・名前・証人名・タグで検索" value={keyword} onChange={event => setKeyword(event.target.value)} />
-          <select id="sort" aria-label="並び替え" value={order} onChange={event => setOrder(event.target.value)}>{Object.entries(orders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
-          <div className="tag-row"><span>タグ</span><div id="tag-filters" className="filters" role="group" aria-label="タグで絞り込み">{['', ...tags.filter(tag => usedTags.has(tag))].map(tag => <button key={tag} data-tag={tag} aria-pressed={tag === tagFilter} onClick={() => setTagFilter(tag)}>{tag || 'すべて'}</button>)}</div></div>
-        </div>
-        <div id="board" aria-busy={busy}>{visible.length ? visible.map(record => <Card key={record.id} record={record} serial={records.length - records.indexOf(record)} gallery={view === 'gallery'} open={open} act={act} />) : <p className="empty">{empty}</p>}</div>
-      </section>
-      <Activity entries={board?.entries} />
+      <div className="hero"><Intro /><Compose availableTags={tags} create={create} /></div>
+      <div className="layout">
+        <section className="board-area" aria-labelledby="board-title">
+          <div className="board-heading"><h2 id="board-title">{views[view]}</h2><span id="count" aria-live="polite">{board && `${visible.length}件の宣言`}</span></div>
+          <div className="filters board-views" role="group" aria-label="ボードの表示切り替え">{Object.entries(views).map(([value, label]) => <button key={value} data-view={value} aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}</div>
+          <MyBoard authors={authors} author={author} selectAuthor={setAuthor} mine={mine} hidden={view !== 'mine'} />
+          <div className="toolbar" hidden={view !== 'all'}>
+            <div className="filters cadence-filters" role="group" aria-label="頻度で絞り込み">{['all', ...Object.keys(modes)].map(value => <button key={value} data-filter={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{modes[value]?.label ?? 'すべて'}</button>)}</div>
+            <label className="search"><svg aria-hidden="true"><use href="#search" /></svg><input id="keyword" type="search" aria-label="キーワード検索" placeholder="宣言文・名前・証人名・タグで検索" value={keyword} onChange={event => setKeyword(event.target.value)} /></label>
+            <select id="sort" aria-label="並び替え" value={order} onChange={event => setOrder(event.target.value)}>{Object.entries(orders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            <div className="tag-row"><span>タグ</span><div id="tag-filters" className="filters" role="group" aria-label="タグで絞り込み">{['', ...tags.filter(tag => usedTags.has(tag))].map(tag => <button key={tag} data-tag={tag} aria-pressed={tag === tagFilter} onClick={() => setTagFilter(tag)}>{tag ? <><span aria-hidden="true">#</span>{tag}</> : 'すべて'}</button>)}</div></div>
+          </div>
+          <div id="board" aria-busy={busy}>{visible.length ? visible.map(record => <Card key={record.id} record={record} gallery={view === 'gallery'} open={open} act={act} stamped={stampOf(record.id)} />) : <p className="empty">{empty}</p>}</div>
+        </section>
+        <aside className="side"><Overview stats={board?.stats} /><Activity entries={board?.entries} /></aside>
+      </div>
     </main>
-    <footer className="wrap"><span>commit-board</span><span>公言と、日々の記録。</span></footer>
+    <footer className="wrap"><span>公言ボード</span><span>宣言と、日々のハンコ。</span></footer>
     <div id="notice" role="status">{!notice?.detail && notice?.message}</div>
-    <Detail record={detail} dialog={dialog} act={act} notice={notice?.detail && notice.message} onClose={() => { setDetail(null); trigger.current?.focus(); }} />
+    <Detail record={detail} dialog={dialog} act={act} stamped={stampOf(detail?.id)} notice={notice?.detail && notice.message} onClose={() => { setDetail(null); trigger.current?.focus(); }} />
   </>;
 }
