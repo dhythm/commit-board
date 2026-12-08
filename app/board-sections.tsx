@@ -48,7 +48,7 @@ export function Header({
           <span className="brand-name">公言ボード</span>
           <span className="brand-sub">commit-board</span>
         </div>
-        <div className="clock-buttons">
+        <div className="account">
           {name && <span>{name}さんでログイン中</span>}
           <button onClick={name ? logout : login}>
             {name ? 'ログアウト' : 'ログイン'}
