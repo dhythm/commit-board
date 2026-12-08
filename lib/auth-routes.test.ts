@@ -9,6 +9,7 @@ import { POST as act } from '../app/api/declarations/[id]/[action]/route';
 import { POST as comment } from '../app/api/declarations/[id]/reports/[reportId]/comments/route';
 import { POST as answer } from '../app/api/declarations/[id]/questions/[questionId]/answer/route';
 import { GET as unanswered } from '../app/api/questions/unanswered/route';
+import { GET as drafts } from '../app/api/drafts/route';
 import { sessionCookie } from './auth';
 
 function request(path: string, body?: unknown, cookie = '') {
@@ -39,6 +40,8 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
     'visibility',
     'report',
     'question',
+    'publish',
+    'delete',
   ]) {
     expect(
       (
@@ -78,6 +81,16 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
     request('auth/mock-login', { provider: 'line', userId: 'seed-user-2' }),
   );
   const readerCookie = `${sessionCookie}=${reader.cookies.get(sessionCookie)!.value}`;
+  const draftPath = `drafts?userId=${userId}`;
+  expect((await drafts(request(draftPath))).status).toBe(401);
+  expect(
+    await (await drafts(request(draftPath, undefined, readerCookie))).json(),
+  ).toEqual([]);
+  expect(
+    await (await drafts(request(draftPath, undefined, cookie))).json(),
+  ).toContainEqual(
+    expect.objectContaining({ id: 'seed-draft-1', draft: true }),
+  );
   const questionContext = {
     params: Promise.resolve({ id: record.id, questionId: '1' }),
   };

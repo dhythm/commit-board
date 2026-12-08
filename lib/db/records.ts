@@ -31,6 +31,45 @@ import {
   users,
 } from './schema';
 
+function ownedDraft(id: string, userId: string) {
+  return and(
+    eq(declarations.id, id),
+    eq(declarations.userId, userId),
+    eq(declarations.draft, true),
+  );
+}
+
+export async function publishDraftRecord(
+  db: PgliteDatabase,
+  id: string,
+  userId: string,
+  now: string,
+) {
+  const [updated] = await db
+    .update(declarations)
+    .set({ draft: false, createdAt: now })
+    .where(ownedDraft(id, userId))
+    .returning({ id: declarations.id });
+  if (!updated) return null;
+  const [record] = await readRecords(db, eq(declarations.id, id));
+  await db
+    .insert(activity)
+    .values(activityEntry(record, now, { type: 'created' }));
+  return record;
+}
+
+export async function deleteDraftRecord(
+  db: PgliteDatabase,
+  id: string,
+  userId: string,
+) {
+  const [removed] = await db
+    .delete(declarations)
+    .where(ownedDraft(id, userId))
+    .returning({ id: declarations.id });
+  return removed ?? null;
+}
+
 export async function updatePledgeGoal(
   db: PgliteDatabase,
   id: string,

@@ -4,6 +4,8 @@ import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
 import {
+  deleteDraftRecord,
+  publishDraftRecord,
   readActivity,
   recordApproval,
   readRecords,
@@ -46,7 +48,8 @@ export { TAGS, InvalidInput };
 type Raw<Input> = { [Key in keyof Input]?: unknown };
 const maxTargets = { daily: 3, weekly: 7, monthly: 30 };
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
-const isPublic = eq(declarations.visibility, 'public');
+const published = eq(declarations.draft, false);
+const isPublic = and(published, eq(declarations.visibility, 'public'))!;
 
 async function transaction<Result>(
   operation: (db: PgliteDatabase) => Promise<Result>,
@@ -78,9 +81,13 @@ async function withRecord<Result>(
     now: string,
     timestamp: string,
   ) => Promise<Result> | Result,
+  condition = published,
 ) {
   return transaction(async (db) => {
-    const [record] = await readRecords(db, eq(declarations.id, id));
+    const [record] = await readRecords(
+      db,
+      and(eq(declarations.id, id), condition)!,
+    );
     if (!record) return null;
     const timestamp = timestampAt(await offsetDays(db));
     return operation(db, record, timestamp.slice(0, 10), timestamp);
@@ -90,26 +97,32 @@ function canView(record: DeclarationRecord, viewerUserId?: string) {
   return record.visibility !== 'private' || record.userId === viewerUserId;
 }
 export async function getDeclaration(id: string, viewerUserId?: string) {
-  return withRecord(id, async (db, record, now) => {
-    if (!canView(record, viewerUserId)) return null;
-    const declarationWatch = eq(watches.declarationId, id);
-    const watcherCount = await db.$count(watches, declarationWatch);
-    const watching = Boolean(
-      viewerUserId &&
-      watcherCount &&
-      (await db.$count(
-        watches,
-        and(declarationWatch, eq(watches.userId, viewerUserId)),
-      )),
-    );
-    const witnessComments = await readWitnessComments(db, id);
-    return {
-      ...describe(record, now, true),
-      watching,
-      watcherCount,
-      witnessComments,
-    };
-  });
+  return withRecord(
+    id,
+    async (db, record, now) => {
+      if (!canView(record, viewerUserId)) return null;
+      const declarationWatch = eq(watches.declarationId, id);
+      const watcherCount = await db.$count(watches, declarationWatch);
+      const watching = Boolean(
+        viewerUserId &&
+        watcherCount &&
+        (await db.$count(
+          watches,
+          and(declarationWatch, eq(watches.userId, viewerUserId)),
+        )),
+      );
+      const witnessComments = await readWitnessComments(db, id);
+      return {
+        ...describe(record, now, true),
+        watching,
+        watcherCount,
+        witnessComments,
+      };
+    },
+    viewerUserId
+      ? or(published, eq(declarations.userId, viewerUserId))
+      : published,
+  );
 }
 export async function toggleWatch(id: string, user: Pick<SessionUser, 'id'>) {
   return withRecord(id, async (db, record, _now, createdAt) => {
@@ -133,7 +146,11 @@ function visibleWatches(db: PgliteDatabase, userId: string) {
     .from(watches)
     .innerJoin(declarations, eq(declarations.id, watches.declarationId))
     .where(
-      and(eq(watches.userId, userId), ne(declarations.visibility, 'private')),
+      and(
+        published,
+        eq(watches.userId, userId),
+        ne(declarations.visibility, 'private'),
+      ),
     );
 }
 export async function listWatched(userId: string) {
@@ -171,8 +188,9 @@ export async function listDeclarations(
     const now = await readClock(db);
     const records = await readRecords(
       db,
-      (viewerUserId && or(isPublic, eq(declarations.userId, viewerUserId))) ||
-        isPublic,
+      viewerUserId
+        ? or(isPublic, and(published, eq(declarations.userId, viewerUserId)))!
+        : isPublic,
     );
     return {
       now,
@@ -181,6 +199,29 @@ export async function listDeclarations(
     };
   });
 }
+export async function listDrafts(userId: string) {
+  return transaction(async (db) => {
+    const now = await readClock(db);
+    const records = await readRecords(
+      db,
+      and(eq(declarations.userId, userId), eq(declarations.draft, true))!,
+    );
+    return records.map((record) => describe(record, now));
+  });
+}
+
+export async function publishDraft(id: string, user: Pick<SessionUser, 'id'>) {
+  return transaction(async (db) => {
+    const now = await readClock(db);
+    const record = await publishDraftRecord(db, id, user.id, now);
+    return record && describe(record, now);
+  });
+}
+
+export async function deleteDraft(id: string, user: Pick<SessionUser, 'id'>) {
+  return transaction((db) => deleteDraftRecord(db, id, user.id));
+}
+
 export async function getProfile(userId: string): Promise<UserProfile | null> {
   return transaction(async (db) => {
     const [user] = await db
@@ -395,7 +436,10 @@ export async function createDeclaration(
     tags = [],
     visibility = 'public',
     requiresApproval = false,
+    draft = false,
   } = input;
+  if (typeof draft !== 'boolean')
+    throw new InvalidInput('下書きの指定を確認してください。');
   if (typeof requiresApproval !== 'boolean')
     throw new InvalidInput('検収モードの指定を確認してください。');
   const witness = witnessName(input.witness);
@@ -435,6 +479,7 @@ export async function createDeclaration(
     const now = await readClock(db);
     const record: DeclarationRecord = {
       id: randomUUID(),
+      draft,
       visibility: validateVisibility(visibility),
       author: user.name,
       userId: user.id,
@@ -464,9 +509,10 @@ export async function createDeclaration(
       reservedMessages: [],
     };
     await insertRecord(db, record);
-    await db
-      .insert(activity)
-      .values(activityEntry(record, now, { type: 'created' }));
+    if (!draft)
+      await db
+        .insert(activity)
+        .values(activityEntry(record, now, { type: 'created' }));
     return describe(record, now);
   });
 }

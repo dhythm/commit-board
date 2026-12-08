@@ -63,6 +63,7 @@ export const declarations = pgTable('declarations', {
   id: text().primaryKey(),
   position: serial().notNull(),
   visibility: text().$type<Visibility>().notNull().default('public'),
+  draft: boolean().notNull().default(false),
   author: text().notNull(),
   text: text().notNull(),
   cadence: text().$type<Cadence>().notNull(),
@@ -189,6 +190,7 @@ export const createTables = `
     user_id text REFERENCES "user",
     id text PRIMARY KEY, position serial NOT NULL, author text NOT NULL, text text NOT NULL,
     visibility text NOT NULL DEFAULT 'public',
+    draft boolean NOT NULL DEFAULT false,
     cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, deadline text, pledge_goal integer, cheers integer NOT NULL,
     requires_approval boolean NOT NULL DEFAULT false, approved_at text,
     tags jsonb NOT NULL, witness text, witness_cheers integer NOT NULL, goal_type text NOT NULL, goal_value integer NOT NULL

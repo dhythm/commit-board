@@ -51,6 +51,14 @@ function Declaration({ id }: { id: string }) {
         <Link href="/">一覧に戻る</Link>
       </>
     );
+  if (record.draft)
+    return (
+      <section>
+        <h2>下書き</h2>
+        <p>{record.text}</p>
+        <Link href="/me">マイボードで公開・削除する</Link>
+      </section>
+    );
   return (
     <section
       id="detail"

@@ -38,6 +38,7 @@ export interface WitnessInput {
   witness?: string | null;
 }
 export interface CreateDeclarationInput extends WitnessInput {
+  draft?: boolean;
   requiresApproval?: boolean;
   visibility?: Visibility;
   text: string;
@@ -79,6 +80,7 @@ export interface UnansweredQuestion extends DeclarationQuestion {
   declarationText: string;
 }
 export interface DeclarationRecord {
+  draft: boolean;
   userId: string | null;
   visibility: Visibility;
   id: string;

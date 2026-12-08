@@ -32,7 +32,8 @@ export type Act = (
     | [action: 'witness', data: WitnessInput, message?: string]
     | [action: 'witness-cheer', data: { comment?: string }, message?: string]
     | [
-        action: 'cheer' | 'checkin' | 'watch' | 'approve',
+        action:
+          'cheer' | 'checkin' | 'watch' | 'approve' | 'publish' | 'delete',
         data: Record<string, never>,
         message?: string,
       ]

@@ -8,9 +8,67 @@ import type {
   UnansweredQuestion,
 } from '../../lib/types';
 import { useBoard } from '../board-context';
+import { modes } from '../board-format';
 import { BoardList } from '../board-list';
 import { Activity, MyBoard } from '../board-sections';
 import { Card } from '../declaration';
+
+function Drafts() {
+  const { board, act, busy } = useBoard();
+  const [drafts, setDrafts] = useState<DeclarationSummary[] | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const result = await fetch('/api/drafts', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!result.ok) throw new Error();
+      const data: DeclarationSummary[] = await result.json();
+      if (!controller.signal.aborted) setDrafts(data);
+    }
+    void load().catch(() => {
+      if (!controller.signal.aborted) setDrafts(null);
+    });
+    return () => controller.abort();
+  }, [board]);
+
+  if (drafts === null)
+    return <p role="status">下書きを読み込めませんでした。</p>;
+  if (!drafts?.length) return null;
+  return (
+    <section className="watch-section" aria-labelledby="drafts-title">
+      <h2 id="drafts-title">下書き（{drafts.length}件）</h2>
+      <ul>
+        {drafts.map((draft) => (
+          <li key={draft.id}>
+            <p>{draft.text}</p>
+            <p>
+              {modes[draft.cadence].label} · 作成日：
+              <time dateTime={draft.createdAt}>{draft.createdAt}</time>
+            </p>
+            <button
+              disabled={busy}
+              onClick={() =>
+                act(draft.id, 'publish', {}, '下書きを公開しました。')
+              }
+            >
+              公開する
+            </button>{' '}
+            <button
+              disabled={busy}
+              onClick={() =>
+                act(draft.id, 'delete', {}, '下書きを削除しました。')
+              }
+            >
+              削除
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function UnansweredQuestions() {
   const { board } = useBoard();
@@ -145,6 +203,7 @@ export default function MyBoardPage() {
         afterList={
           board && (
             <>
+              {board.user && <Drafts key={`drafts-${board.user.id}`} />}
               {board.user && (
                 <UnansweredQuestions key={`questions-${board.user.id}`} />
               )}

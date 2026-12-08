@@ -174,9 +174,11 @@ function useBoardState() {
       await api('declarations', input);
       await load();
       notify(
-        input.visibility === 'public'
-          ? '新しい宣言を公開しました。'
-          : '新しい宣言を保存しました。',
+        input.draft
+          ? '下書きを保存しました'
+          : input.visibility === 'public'
+            ? '新しい宣言を公開しました。'
+            : '新しい宣言を保存しました。',
       );
     });
   }

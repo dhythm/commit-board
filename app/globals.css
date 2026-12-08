@@ -98,6 +98,7 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .compose { padding: clamp(20px, 3vw, 32px); }
 .compose h2 { font-size: 18px; margin-bottom: 8px; }
 #compose { display: grid; gap: 18px; }
+.compose-actions { display: grid; gap: 4px; justify-content: end; }
 .vow { display: grid; gap: 6px; font: 500 clamp(19px, 2vw, 25px)/1.5 var(--mincho); }
 .vow-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .vow-word { white-space: nowrap; }
@@ -390,6 +391,7 @@ footer span:first-child { font-family: var(--mincho); font-weight: 800; color: v
   .account span, .account button, .clock-buttons button { padding: 0 10px; }
   .blank-name { width: 100%; max-width: 9em; }
   .seal-button { justify-self: stretch; }
+  .compose-actions { justify-content: stretch; }
   .vow-tail { flex-basis: 100%; }
   .card { padding: 18px 18px 14px; }
   .streak { font-size: 48px; }

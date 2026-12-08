@@ -203,6 +203,7 @@ export function seedData(now: string) {
   const records = generateSeed(now, periodStart, periodKey);
   const entries = [];
   for (const record of records) {
+    if (record.draft) continue;
     entries.push(activityEntry(record, record.createdAt, { type: 'created' }));
     for (const { at, body } of record.reports)
       entries.push(

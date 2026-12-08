@@ -12,6 +12,8 @@ export function POST(
   return respond(async () => {
     const user = await requireUser(request);
     const { id, action } = await params;
+    if (action === 'publish') return store.publishDraft(id, user);
+    if (action === 'delete') return store.deleteDraft(id, user);
     if (!(await store.getDeclaration(id, user.id))) return null;
     switch (action) {
       case 'reserve':

@@ -15,6 +15,7 @@ import {
   approve,
   askQuestion,
   createDeclaration,
+  deleteDraft,
   getActivity,
   getClock,
   getDeclaration,
@@ -23,8 +24,10 @@ import {
   getWatchFeed,
   InvalidInput,
   listDeclarations,
+  listDrafts,
   listUnanswered,
   listWatched,
+  publishDraft,
   reserveMessage,
   resetAll,
   setDeadline,
@@ -53,6 +56,78 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('宣言の下書き', () => {
+  const other = { id: 'seed-user-2' };
+
+  it('下書きは本人の下書き一覧・詳細にだけ表示し、公開集計やフィードを変えない', async () => {
+    const beforeStats = await getStats();
+    const beforeFeed = await getActivity();
+    const beforeProfile = await getProfile(owner.id);
+    const ids = [];
+    for (const visibility of ['public', 'limited', 'private'] as const) {
+      const { id } = await create({ draft: true, visibility });
+      ids.unshift(id);
+      expect(await getDeclaration(id, owner.id)).toMatchObject({
+        draft: true,
+        visibility,
+      });
+      expect(await getDeclaration(id, other.id)).toBeNull();
+      expect(await getDeclaration(id)).toBeNull();
+      expect(await addCheckin(id)).toBeNull();
+      expect(await setVisibility(id, { visibility: 'public' })).toBeNull();
+    }
+    expect((await listDrafts(owner.id)).map(({ id }) => id)).toEqual([
+      ...ids,
+      'seed-draft-1',
+    ]);
+    expect(await listDrafts(other.id)).toEqual([]);
+    for (const viewer of [undefined, owner.id, other.id]) {
+      expect(
+        (await listDeclarations(viewer)).declarations.every(
+          (record) => !record.draft,
+        ),
+      ).toBe(true);
+    }
+    expect(await getStats()).toEqual(beforeStats);
+    expect(await getProfile(owner.id)).toEqual(beforeProfile);
+    expect(await getActivity()).toEqual(beforeFeed);
+  });
+
+  it('公開日に通常の宣言になり、作成イベントは一度だけ記録される', async () => {
+    const { id, createdAt } = await create({ draft: true });
+    const { now } = await advanceClock(3);
+    expect(now).not.toBe(createdAt);
+    expect(await publishDraft(id, other)).toBeNull();
+    expect(await publishDraft(id, owner)).toMatchObject({
+      id,
+      draft: false,
+      createdAt: now,
+    });
+    expect(await publishDraft(id, owner)).toBeNull();
+    expect(await deleteDraft(id, owner)).toBeNull();
+    expect(
+      (await listDrafts(owner.id)).some((record) => record.id === id),
+    ).toBe(false);
+    expect((await listDeclarations()).declarations).toContainEqual(
+      expect.objectContaining({ id, createdAt: now }),
+    );
+    expect(
+      (await getActivity(100)).activity.filter(
+        (entry) => entry.declarationId === id,
+      ),
+    ).toEqual([expect.objectContaining({ type: 'created', at: now })]);
+    expect(await addCheckin(id)).toMatchObject({ total: 1 });
+  });
+
+  it('下書きを削除できるのは本人だけ', async () => {
+    const { id } = await create({ draft: true });
+    expect(await deleteDraft(id, other)).toBeNull();
+    expect(await deleteDraft(id, owner)).toEqual({ id });
+    expect(await getDeclaration(id, owner.id)).toBeNull();
+    expect(await publishDraft(id, owner)).toBeNull();
+  });
+});
 
 describe('応援目標額', () => {
   it('プレッジ総額が目標以上なら、宣言の達成前でも応援目標に到達する', async () => {

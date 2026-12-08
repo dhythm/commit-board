@@ -182,11 +182,12 @@ export function Compose({
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const input = new FormData(form);
+    const input = new FormData(form, event.nativeEvent.submitter);
     const deadline = input.get('deadline');
     const pledgeGoal = input.get('pledgeGoal');
     if (
       await create({
+        draft: input.get('intent') === 'draft',
         ...(pledgeGoal ? { pledgeGoal: Number(pledgeGoal) } : {}),
         ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
         text: String(input.get('text')),
@@ -392,7 +393,12 @@ export function Compose({
                 ))}
               </div>
             </fieldset>
-            <button className="seal-button submit">宣言する</button>
+            <div className="compose-actions">
+              <button className="seal-button submit">宣言する</button>
+              <button type="submit" name="intent" value="draft">
+                下書きとして保存
+              </button>
+            </div>
           </div>
         </form>
       )}

@@ -47,6 +47,8 @@ npm start
 
 `GET /api/declarations` は `{ now, declarations, availableTags }` を返します。公開分に加え、セッションのユーザー自身の宣言は全範囲を含みます。`availableTags` は作成フォーム用の全候補です。`POST /api/declarations` の `tags` は候補内の文字列を重複なく0〜3件指定する配列で、省略時は `[]` になります。不正な値は HTTP 400 です。
 
+「下書きとして保存」（`POST /api/declarations` の `draft: true`）を選ぶと、公開範囲にかかわらず通常の一覧・集計・フィードには出ません。本人だけがマイボードの「下書き」（`GET /api/drafts`）から公開・削除できます。`POST /api/declarations/:id/publish` は保存時の公開範囲を保ったままデモ時計の今日を作成日とし、`POST /api/declarations/:id/delete` は下書きを削除します。編集はできません。
+
 ボードでは使用中のタグだけが絞り込み候補になります。頻度・タグ・キーワードは AND 条件で、キーワードは宣言文・宣言者名・証人名・タグの部分一致です。タグ列の「すべて」はタグ条件だけを解除します。
 
 ## 統計パネル
@@ -116,7 +118,7 @@ store は Drizzle ORM を使い、関数名・引数・結果の意味はその�
 1. `export PGLITE_DATA_DIR="$(mktemp -d)"` で検証専用の保存先を用意し、`npm run build && npm start` で起動します。
 2. `POST /api/auth/mock-login` に `{"provider":"line","name":"確認用"}` を送り、以降は返されたセッション Cookie を使います。`POST /api/declarations` に `{"text":"読書","cadence":"daily"}` を送り、201 の応答の `id` を控えます。`GET /api/declarations/:id` で取得し、`POST /api/declarations/:id/checkin` と `/cheer` を実行して、詳細に回数が反映されたことを確認します。
 3. サーバーを停止し、同じ保存先で再起動します。同じ ID の詳細と `GET /api/stats` で記録が残ることを確認します。
-4. `POST /api/demo/reset` 後、追加した ID が 404 になることを確認します。個別削除の API はありません。`npm test` は専用の一時 DB で Drizzle の DELETE と接続の閉じ直しも検証し、終了後に一時 DB を削除します。
+4. `POST /api/demo/reset` 後、追加した ID が 404 になることを確認します。公開済みの宣言には個別削除の API はありません。`npm test` は専用の一時 DB で Drizzle の DELETE と接続の閉じ直しも検証し、終了後に一時 DB を削除します。
 
 ## UIの工夫
 

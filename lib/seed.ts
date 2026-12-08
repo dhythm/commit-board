@@ -180,7 +180,7 @@ export function generateSeed(
 ): DeclarationRecord[] {
   const names = ['ハル', 'アヤ', 'ソラ', 'ユイ'];
   const amounts = [100, 500, 1000];
-  return examples.map(
+  const records = examples.map<DeclarationRecord>(
     (
       [
         author,
@@ -222,6 +222,7 @@ export function generateSeed(
       }));
       return {
         id: `seed-${index + 1}`,
+        draft: false,
         userId: seedUsers[index].id,
         visibility,
         author,
@@ -272,4 +273,30 @@ export function generateSeed(
       };
     },
   );
+  records.push({
+    id: 'seed-draft-1',
+    userId: seedUsers[0].id,
+    author: seedUsers[0].name,
+    text: '毎朝の英単語',
+    draft: true,
+    visibility: 'public',
+    cadence: 'daily',
+    target: 1,
+    createdAt: today,
+    deadline: null,
+    pledgeGoal: null,
+    checkins: [],
+    cheers: 0,
+    tags: ['学習'],
+    witness: null,
+    requiresApproval: false,
+    approvedAt: null,
+    witnessCheers: 0,
+    goal: { type: 'streak', value: 30 },
+    pledges: [],
+    reports: [],
+    reservedMessages: [],
+    questions: [],
+  });
+  return records;
 }
