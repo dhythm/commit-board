@@ -91,6 +91,32 @@ export function listDeclarations() {
   return { now, declarations: declarations.map(record => describe(record, now)) };
 }
 
+export function getStats() {
+  const { now, declarations: records } = listDeclarations();
+  const today = new Date(now);
+  const daysThisWeek = (today - periodStart(today, 'weekly')) / dayMs + 1;
+  const daysThisMonth = today.getUTCDate();
+  const totalDeclarations = records.length;
+  const stats = { now, totalDeclarations, currentPeriodDone: 0, currentPeriodRate: 0,
+    activeStreaks: 0, topStreak: null, totalCheckins: 0, totalCheers: 0,
+    streakDistribution: ['0', '1〜3', '4〜9', '10以上'].map(label => ({ label, count: 0 })),
+    perfectThisWeek: 0, perfectThisMonth: 0 };
+  for (const { author, text, cadence, currentPeriodDone, streak, total, cheers } of records) {
+    if (currentPeriodDone) stats.currentPeriodDone++;
+    if (streak > 0) stats.activeStreaks++;
+    if (!stats.topStreak || streak > stats.topStreak.streak) stats.topStreak = { author, text, streak, cadence };
+    stats.totalCheckins += total;
+    stats.totalCheers += cheers;
+    stats.streakDistribution[streak === 0 ? 0 : streak <= 3 ? 1 : streak <= 9 ? 2 : 3].count++;
+    if (cadence === 'daily' && currentPeriodDone) {
+      if (streak >= daysThisWeek) stats.perfectThisWeek++;
+      if (streak >= daysThisMonth) stats.perfectThisMonth++;
+    }
+  }
+  if (totalDeclarations) stats.currentPeriodRate = Math.round(stats.currentPeriodDone / totalDeclarations * 1000) / 10;
+  return stats;
+}
+
 export function createDeclaration(input) {
   const { author, text, cadence } = input ?? {};
   if (typeof author !== 'string' || !author.trim() || typeof text !== 'string' || !text.trim() || !limits.has(cadence)) {

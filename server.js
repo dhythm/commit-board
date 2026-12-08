@@ -26,6 +26,7 @@ const server = http.createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     if (req.method === 'GET' && path === '/api/declarations') return json(res, 200, store.listDeclarations());
     if (req.method === 'GET') {
+      if (path === '/api/stats') return json(res, 200, store.getStats());
       const detail = path.match(/^\/api\/declarations\/([^/]+)$/);
       if (detail) {
         const record = store.getDeclaration(detail[1]);

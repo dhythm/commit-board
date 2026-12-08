@@ -29,6 +29,18 @@
         <button class="primary submit"><svg><use href="#plus"/></svg>宣言する</button>
       </form>
     </section>
+    <section class="panel overview" aria-labelledby="overview-title">
+      <h2 id="overview-title">みんなの統計</h2>
+      <dl class="stats overview-tiles">
+        <div><dt>今周期の達成率</dt><dd><strong id="period-rate">—</strong><small id="period-count"></small></dd></div>
+        <div><dt>継続中の宣言</dt><dd id="active-streaks">—</dd></div>
+        <div><dt>最長ストリーク</dt><dd><strong id="top-streak">—</strong><small id="top-author"></small></dd></div>
+        <div><dt>累計チェックイン</dt><dd id="total-checkins">—</dd></div>
+        <div><dt>今週パーフェクト</dt><dd><strong id="perfect-week">—</strong><small>毎日の宣言</small></dd></div>
+        <div><dt>今月パーフェクト</dt><dd><strong id="perfect-month">—</strong><small>毎日の宣言</small></dd></div>
+        <div><dt>ストリーク分布</dt><dd><ul id="distribution"></ul></dd></div>
+      </dl>
+    </section>
     <section aria-labelledby="board-title"><div class="board-heading"><div class="section-title"><svg><use href="#grid"/></svg><h2 id="board-title">みんなの宣言</h2></div><span id="count" aria-live="polite"></span></div>
       <div class="toolbar"><div class="filters" role="group" aria-label="頻度で絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="daily" aria-pressed="false">毎日</button><button data-filter="weekly" aria-pressed="false">毎週</button><button data-filter="monthly" aria-pressed="false">毎月</button></div>
       <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="new">新着順</option></select></div>

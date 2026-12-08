@@ -33,11 +33,10 @@ function bindCheer(root, record) {
     event.stopPropagation();
     mutate(async () => {
       const { cheers } = await api(`declarations/${record.id}/cheer`, {});
-      const cached = records.find(item => item.id === record.id);
-      if (cached) cached.cheers = cheers;
-      const card = document.getElementById(`detail-${record.id}`)?.closest('.card');
-      if (card) card.querySelector('.cheer span').textContent = cheers;
       if (dialog.open && dialog.dataset.id === record.id) dialog.querySelector('.cheer span').textContent = cheers;
+      const restoreFocus = document.activeElement === button && !dialog.open;
+      await load();
+      if (restoreFocus) document.getElementById(`detail-${record.id}`)?.closest('.card').querySelector('.cheer').focus();
     });
   };
 }
@@ -149,11 +148,32 @@ function render() {
   }
 }
 
+function renderStats(stats) {
+  const top = stats.topStreak;
+  select('#period-rate').textContent = `${stats.currentPeriodRate.toFixed(1)}%`;
+  select('#period-count').textContent = `達成済み ${stats.currentPeriodDone} / 全 ${stats.totalDeclarations} 件`;
+  select('#active-streaks').textContent = `${stats.activeStreaks}件`;
+  select('#top-streak').textContent = top ? `${top.streak}${modes[top.cadence].unit}` : '—';
+  select('#top-author').textContent = top?.author ?? '宣言なし';
+  select('#total-checkins').textContent = `${stats.totalCheckins}回`;
+  select('#perfect-week').textContent = `${stats.perfectThisWeek}件`;
+  select('#perfect-month').textContent = `${stats.perfectThisMonth}件`;
+  select('#distribution').replaceChildren(...stats.streakDistribution.map(({ label, count }) => {
+    const row = document.createElement('li');
+    const bar = document.createElement('span');
+    bar.setAttribute('aria-hidden', 'true');
+    bar.style.width = `${count / (stats.totalDeclarations || 1) * 100}%`;
+    row.append(label, bar, `${count}件`);
+    return row;
+  }));
+}
+
 async function load() {
-  const data = await api('declarations');
+  const [data, stats] = await Promise.all([api('declarations'), api('stats')]);
   records = data.declarations;
   select('#today').dateTime = data.now;
   select('#today').textContent = data.now.replaceAll('-', '.');
+  renderStats(stats);
   render();
 }
 
