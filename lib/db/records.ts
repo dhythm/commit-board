@@ -1,0 +1,69 @@
+import { desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import type { PgliteDatabase } from 'drizzle-orm/pglite';
+import { seedData } from '../domain';
+import type { DeclarationRecord } from '../types';
+import { activity, checkins, declarations, meta, pledges } from './schema';
+
+export async function insertRecord(
+  db: PgliteDatabase,
+  record: DeclarationRecord,
+) {
+  const { checkins: keys, pledges: gifts, goal, ...row } = record;
+  await db
+    .insert(declarations)
+    .values({ ...row, goalType: goal.type, goalValue: goal.value });
+  if (keys.length)
+    await db
+      .insert(checkins)
+      .values(keys.map((periodKey) => ({ declarationId: row.id, periodKey })));
+  if (gifts.length)
+    await db
+      .insert(pledges)
+      .values(gifts.map((gift) => ({ declarationId: row.id, ...gift })));
+}
+
+export async function seedDatabase(db: PgliteDatabase) {
+  await db.execute(
+    sql`TRUNCATE declarations, checkins, pledges, activity, meta RESTART IDENTITY`,
+  );
+  await db.insert(meta).values({ key: 'offsetDays', value: '0' });
+  const now = new Date(Date.now()).toISOString().slice(0, 10);
+  const { records, entries } = seedData(now);
+  for (const record of records.reverse()) await insertRecord(db, record);
+  await db.insert(activity).values(entries);
+  return { now };
+}
+
+export async function readRecords(db: PgliteDatabase, id?: string) {
+  const { position, ...columns } = getTableColumns(declarations);
+  const rows = await db
+    .select(columns)
+    .from(declarations)
+    .where(id === undefined ? undefined : eq(declarations.id, id))
+    .orderBy(desc(position));
+  const records = new Map<string, DeclarationRecord>();
+  for (const { goalType, goalValue, ...row } of rows) {
+    records.set(row.id, {
+      ...row,
+      goal: { type: goalType, value: goalValue },
+      checkins: [],
+      pledges: [],
+    });
+  }
+  if (!records.size) return [];
+  const keys = await db
+    .select()
+    .from(checkins)
+    .where(id === undefined ? undefined : eq(checkins.declarationId, id))
+    .orderBy(checkins.id);
+  for (const { declarationId, periodKey } of keys)
+    records.get(declarationId)!.checkins.push(periodKey);
+  const gifts = await db
+    .select()
+    .from(pledges)
+    .where(id === undefined ? undefined : eq(pledges.declarationId, id))
+    .orderBy(pledges.id);
+  for (const { declarationId, supporter, amount, at } of gifts)
+    records.get(declarationId)!.pledges.push({ supporter, amount, at });
+  return [...records.values()];
+}

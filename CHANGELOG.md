@@ -1,3 +1,8 @@
+## 2026-12-08 — PGlite による永続化
+
+- インメモリ store を PGlite と Drizzle ORM に置き換え、宣言・履歴・フィード・デモ時計が再起動後も残るようにしました。画面と HTTP API は変更していません。
+- リセットとチェックインをトランザクション化し、一時 DB 上の CRUD、再接続後の永続化、同時チェックインの回帰テストを追加しました。
+
 ## 2026-12-08 — TypeScript 化と品質チェック
 
 - 画面・Route Handlers・インメモリ store を strict TypeScript に移行し、ドメイン型を `lib/types.ts` に集約しました。API とデザインは変更していません。

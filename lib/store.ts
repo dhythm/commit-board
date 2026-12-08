@@ -1,229 +1,113 @@
 import { randomUUID } from 'node:crypto';
-import { generateSeed } from './seed';
-
+import { desc, eq } from 'drizzle-orm';
+import type { PgliteDatabase } from 'drizzle-orm/pglite';
+import { getDb } from './db/client';
+import { readRecords, insertRecord, seedDatabase } from './db/records';
+import { activity, checkins, declarations, meta, pledges } from './db/schema';
+import { activityEntry, dayMs, describe, periodStart } from './domain';
 import {
   TAGS,
   type ActivityEntry,
-  type ActivityEvent,
-  type Badge,
-  type Cadence,
-  type DeclarationDetail,
+  type CreateDeclarationInput,
   type DeclarationList,
   type DeclarationRecord,
-  type DeclarationSummary,
-  type HistoryCell,
+  type Pledge,
+  type PledgeInput,
   type Stats,
   type Tag,
-  type CreateDeclarationInput,
-  type PledgeInput,
-  type Pledge,
   type WitnessInput,
 } from './types';
-
+export { TAGS };
 type Raw<Input> = { [Key in keyof Input]?: unknown };
-interface BoardState {
-  offsetDays: number;
-  declarations: DeclarationRecord[];
-  activity: ActivityEntry[];
-}
-const shared = globalThis as typeof globalThis & { __commitBoard?: BoardState };
-const dayMs = 86400000;
-
-const limits = { daily: 105, weekly: 16, monthly: 12 };
 const maxTargets = { daily: 3, weekly: 7, monthly: 30 };
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
-const milestones: Record<Cadence, [number[], string]> = {
-  daily: [[100, 30, 7], '日'],
-  weekly: [[26, 12, 4], '週'],
-  monthly: [[12, 6, 3], 'か月'],
-};
-const needsSeed = !shared.__commitBoard;
-const state: BoardState = (shared.__commitBoard ??= {
-  offsetDays: 0,
-  declarations: [],
-  activity: [],
-});
 export class InvalidInput extends Error {}
 
-function periodStart(date: Date | string, cadence: Cadence, step = 0) {
-  const start = new Date(date);
-  start.setUTCHours(0, 0, 0, 0);
-  if (cadence === 'monthly') start.setUTCMonth(start.getUTCMonth() + step, 1);
-  else {
-    const delta =
-      cadence === 'weekly' ? step * 7 - ((start.getUTCDay() + 6) % 7) : step;
-    start.setUTCDate(start.getUTCDate() + delta);
-  }
-  return start;
-}
-
-function periodKey(date: Date, cadence: Cadence) {
-  if (cadence !== 'weekly')
-    return date.toISOString().slice(0, cadence === 'monthly' ? 7 : 10);
-  const thursday = periodStart(date, 'weekly');
-  thursday.setUTCDate(thursday.getUTCDate() + 3);
-  const year = thursday.getUTCFullYear();
-  const week = Math.ceil(
-    ((thursday.getTime() - Date.UTC(year, 0, 1)) / dayMs + 1) / 7,
-  );
-  return `${year}-W${String(week).padStart(2, '0')}`;
-}
-
-export function getClock() {
-  return new Date(Date.now() + state.offsetDays * dayMs)
-    .toISOString()
-    .slice(0, 10);
-}
-
-function describe(
-  record: DeclarationRecord,
-  now: string,
-  includeFullHistory: true,
-): DeclarationDetail;
-function describe(record: DeclarationRecord, now: string): DeclarationSummary;
-function describe(
-  record: DeclarationRecord,
-  now: string,
-  includeFullHistory = false,
-): DeclarationSummary | DeclarationDetail {
-  const { pledges, goal, ...summary } = record;
-  const { cadence, target } = summary;
-  const start = periodStart(record.createdAt, cadence);
-  const counts = new Map<string, number>();
-  for (const key of record.checkins)
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  const current = periodStart(now, cadence);
-  const currentPeriodKey = periodKey(current, cadence);
-  const currentPeriodCount = counts.get(currentPeriodKey) ?? 0;
-  const currentPeriodDone = currentPeriodCount >= target;
-  const recentStart = periodStart(current, cadence, 1 - limits[cadence]);
-  const month = periodStart(now, 'monthly');
-  const lastMonth = periodStart(month, 'monthly', -1);
-  let perfect = new Date(record.createdAt) <= lastMonth;
-  let streak = 0;
-  let longestStreak = 0;
-  let periods = 0;
-  let achieved = 0;
-  let runningTotal = 0;
-  let goalAchievedAt = null;
-  const history = [];
-  const fullHistory: HistoryCell[] = [];
-  for (
-    let date = start;
-    date <= current;
-    date = periodStart(date, cadence, 1)
-  ) {
-    const key = periodKey(date, cadence);
-    const count = counts.get(key) ?? 0;
-    const done = count >= target;
-    runningTotal += count;
-    const isCurrent = key === currentPeriodKey;
-    periods++;
-    if (done) {
-      achieved++;
-      streak++;
-      longestStreak = Math.max(longestStreak, streak);
-    } else {
-      if (!isCurrent) streak = 0;
-      if (date >= lastMonth && date < month) perfect = false;
-    }
-    if (
-      !goalAchievedAt &&
-      (goal.type === 'streak' ? streak : runningTotal) >= goal.value
-    )
-      goalAchievedAt = key;
-    if (includeFullHistory || date >= recentStart) {
-      const cell = { key, count, partial: count > 0 && !done, done, isCurrent };
-      if (includeFullHistory) fullHistory.push(cell);
-      if (date >= recentStart) history.push(cell);
-    }
-  }
-  const total = record.checkins.length;
-  const achievementRate = periods
-    ? Math.round((achieved / periods) * 1000) / 10
-    : 100;
-  const badges: Badge[] = [];
-  const [thresholds, unit] = milestones[cadence];
-  const run = thresholds.find((value) => streak >= value);
-  const count = [100, 50, 10].find((value) => achieved >= value);
-  if (run) badges.push({ id: `streak-${run}`, label: `${run}${unit}連続` });
-  if (count)
-    badges.push({
-      id: `total-${count}`,
-      label: target === 1 ? `累計${count}回` : `累計${count}周期達成`,
-    });
-  if (perfect)
-    badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
-  const goalProgress = goal.type === 'streak' ? longestStreak : total;
-  const goalAchieved = goalProgress >= goal.value;
-  return {
-    ...summary,
-    tags: [...record.tags],
-    goal: { ...goal },
-    goalProgress,
-    goalAchieved,
-    goalAchievedAt,
-    rewardState: goalAchieved ? 'received' : 'escrow',
-    pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0),
-    pledgeCount: pledges.length,
-    supporterCount: new Set(pledges.map((pledge) => pledge.supporter)).size,
-    checkins: [...counts.keys()],
-    currentPeriodKey,
-    currentPeriodCount,
-    currentPeriodDone,
-    streak,
-    total,
-    history,
-    longestStreak,
-    achievementRate,
-    badges,
-    ...(includeFullHistory && {
-      fullHistory,
-      pledges: pledges.map((pledge) => ({ ...pledge })).reverse(),
-    }),
-  };
-}
-
-export function getDeclaration(id: string) {
-  const record = state.declarations.find((item) => item.id === id);
-  return record ? describe(record, getClock(), true) : null;
-}
-
-export function listDeclarations(): DeclarationList {
-  const now = getClock();
-  return {
-    now,
-    availableTags: TAGS,
-    declarations: state.declarations.map((record) => describe(record, now)),
-  };
-}
-
-function activityEntry(
-  { id, author, text }: DeclarationRecord,
-  at: string,
-  event: ActivityEvent,
+async function transaction<Result>(
+  operation: (db: PgliteDatabase) => Promise<Result>,
 ) {
-  return { at, declarationId: id, author, text, ...event };
+  return (await getDb()).transaction(operation);
+}
+async function offsetDays(db: PgliteDatabase) {
+  const [row] = await db.select().from(meta).where(eq(meta.key, 'offsetDays'));
+  return Number(row.value);
+}
+function clockAt(offset: number) {
+  return new Date(Date.now() + offset * dayMs).toISOString().slice(0, 10);
+}
+async function readClock(db: PgliteDatabase) {
+  return clockAt(await offsetDays(db));
+}
+export async function getClock() {
+  return readClock(await getDb());
 }
 
-function logActivity(entry: ReturnType<typeof activityEntry>) {
-  state.activity.push({ seq: (state.activity.at(-1)?.seq ?? 0) + 1, ...entry });
+async function withRecord<Result>(
+  id: string,
+  operation: (
+    db: PgliteDatabase,
+    record: DeclarationRecord,
+    now: string,
+  ) => Promise<Result> | Result,
+) {
+  return transaction(async (db) => {
+    const [record] = await readRecords(db, id);
+    return record ? operation(db, record, await readClock(db)) : null;
+  });
 }
-
-export function getActivity(limit: number | string = 30) {
+export async function getDeclaration(id: string) {
+  return withRecord(id, (db, record, now) => describe(record, now, true));
+}
+export async function listDeclarations(): Promise<DeclarationList> {
+  return transaction(async (db) => {
+    const now = await readClock(db);
+    return {
+      now,
+      availableTags: TAGS,
+      declarations: (await readRecords(db)).map((record) =>
+        describe(record, now),
+      ),
+    };
+  });
+}
+export async function getActivity(limit: number | string = 30) {
   const size = Math.trunc(Number(limit));
   const count = Number.isNaN(size) ? 30 : Math.min(100, Math.max(1, size));
-  return {
-    now: getClock(),
-    activity: state.activity
-      .slice(-count)
-      .reverse()
-      .map((entry) => ({ ...entry })),
-  };
+  return transaction(async (db) => {
+    const now = await readClock(db);
+    const rows = await db
+      .select()
+      .from(activity)
+      .orderBy(desc(activity.seq))
+      .limit(count);
+    return {
+      now,
+      activity: rows.map(
+        ({
+          type,
+          completed,
+          witness,
+          supporter,
+          amount,
+          ...entry
+        }): ActivityEntry => {
+          switch (type) {
+            case 'checkin':
+              return { ...entry, type, completed: completed! };
+            case 'witness':
+              return { ...entry, type, witness: witness! };
+            case 'pledge':
+              return { ...entry, type, supporter: supporter!, amount: amount! };
+            default:
+              return { ...entry, type };
+          }
+        },
+      ),
+    };
+  });
 }
-
-export function getStats() {
-  const { now, declarations: records } = listDeclarations();
+export async function getStats() {
+  const { now, declarations: records } = await listDeclarations();
   const today = new Date(now);
   const daysThisWeek =
     (today.getTime() - periodStart(today, 'weekly').getTime()) / dayMs + 1;
@@ -288,7 +172,7 @@ function witnessName(value: unknown) {
   return value.trim() || null;
 }
 
-export function createDeclaration(input: Raw<CreateDeclarationInput>) {
+export async function createDeclaration(input: Raw<CreateDeclarationInput>) {
   const { author, text, cadence } = input ?? {};
   if (
     typeof author !== 'string' ||
@@ -335,142 +219,132 @@ export function createDeclaration(input: Raw<CreateDeclarationInput>) {
     goalValue > max
   )
     throw new InvalidInput(`目標値は1〜${max}の整数で指定してください。`);
-  const now = getClock();
-  const record: DeclarationRecord = {
-    id: randomUUID(),
-    author: author.trim(),
-    text: text.trim(),
-    cadence,
-    target,
-    createdAt: now,
-    checkins: [],
-    cheers: 0,
-    tags: [...tags],
-    witness: witnessName(input.witness),
-    witnessCheers: 0,
-    goal: { type: goalType, value: goalValue },
-    pledges: [],
-  };
-  state.declarations.unshift(record);
-  logActivity(activityEntry(record, now, { type: 'created' }));
-  return describe(record, now);
+  return transaction(async (db) => {
+    const now = await readClock(db);
+    const record: DeclarationRecord = {
+      id: randomUUID(),
+      author: author.trim(),
+      text: text.trim(),
+      cadence,
+      target,
+      createdAt: now,
+      checkins: [],
+      cheers: 0,
+      tags: [...tags],
+      witness: witnessName(input.witness),
+      witnessCheers: 0,
+      goal: { type: goalType, value: goalValue },
+      pledges: [],
+    };
+    await insertRecord(db, record);
+    await db
+      .insert(activity)
+      .values(activityEntry(record, now, { type: 'created' }));
+    return describe(record, now);
+  });
 }
-
-export function addCheckin(id: string) {
-  const record = state.declarations.find((item) => item.id === id);
-  if (!record) return null;
-  const now = getClock();
-  const before = describe(record, now);
-  if (before.currentPeriodDone) return before;
-  record.checkins.push(before.currentPeriodKey);
-  const after = describe(record, now);
-  logActivity(
-    activityEntry(record, now, {
-      type: 'checkin',
-      completed: after.currentPeriodDone,
-    }),
-  );
-  if (!before.goalAchieved && after.goalAchieved)
-    logActivity(activityEntry(record, now, { type: 'goal' }));
-  return after;
-}
-
-export function addCheer(id: string) {
-  const record = state.declarations.find((item) => item.id === id);
-  if (!record) return null;
-  record.cheers++;
-  return describe(record, getClock());
-}
-
-export function setWitness(id: string, input: Raw<WitnessInput>) {
-  const record = state.declarations.find((item) => item.id === id);
-  if (!record) return null;
-  record.witness = witnessName(input?.witness);
-  return describe(record, getClock());
-}
-
-export function addWitnessCheer(id: string) {
-  const record = state.declarations.find((item) => item.id === id);
-  if (!record) return null;
-  if (!record.witness) throw new InvalidInput('証人が設定されていません');
-  const now = getClock();
-  record.witnessCheers++;
-  logActivity(
-    activityEntry(record, now, { type: 'witness', witness: record.witness }),
-  );
-  return describe(record, now);
-}
-
-export function addPledge(id: string, input: Raw<PledgeInput>) {
-  const record = state.declarations.find((item) => item.id === id);
-  if (!record) return null;
-  const { supporter, amount } = input ?? {};
-  if (
-    typeof supporter !== 'string' ||
-    !supporter.trim() ||
-    Array.from(supporter.trim()).length > 50
-  ) {
-    throw new InvalidInput('応援する方の名前は1〜50文字で入力してください。');
-  }
-  if (typeof amount !== 'number' || ![100, 500, 1000].includes(amount))
-    throw new InvalidInput(
-      '応援金額は100円・500円・1,000円から選んでください。',
+export async function addCheckin(id: string) {
+  return withRecord(id, async (db, record, now) => {
+    const before = describe(record, now);
+    if (before.currentPeriodDone) return before;
+    await db
+      .insert(checkins)
+      .values({ declarationId: id, periodKey: before.currentPeriodKey });
+    record.checkins.push(before.currentPeriodKey);
+    const after = describe(record, now);
+    await db.insert(activity).values(
+      activityEntry(record, now, {
+        type: 'checkin',
+        completed: after.currentPeriodDone,
+      }),
     );
-  const now = getClock();
-  const pledge: Pledge = { supporter: supporter.trim(), amount, at: now };
-  record.pledges.push(pledge);
-  logActivity(activityEntry(record, now, { type: 'pledge', ...pledge }));
-  return describe(record, now);
+    if (!before.goalAchieved && after.goalAchieved)
+      await db
+        .insert(activity)
+        .values(activityEntry(record, now, { type: 'goal' }));
+    return after;
+  });
 }
-
-export function advanceClock(days: unknown) {
-  if (
-    typeof days !== 'number' ||
-    !Number.isSafeInteger(days) ||
-    days < 0 ||
-    Date.now() + (state.offsetDays + days) * dayMs >= Date.UTC(10000, 0)
-  ) {
-    throw new InvalidInput('日数は有効な範囲の0以上の整数で指定してください。');
-  }
-  state.offsetDays += days;
-  return { now: getClock() };
+export async function addCheer(id: string) {
+  return withRecord(id, async (db, record, now) => {
+    record.cheers++;
+    await db
+      .update(declarations)
+      .set({ cheers: record.cheers })
+      .where(eq(declarations.id, id));
+    return describe(record, now);
+  });
 }
-
-export function resetAll() {
-  state.offsetDays = 0;
-  const now = getClock();
-  state.declarations = generateSeed(now, periodStart, periodKey);
-  const entries = [];
-  for (const record of state.declarations) {
-    entries.push(activityEntry(record, record.createdAt, { type: 'created' }));
-    for (const pledge of record.pledges)
-      entries.push(
-        activityEntry(record, pledge.at, { type: 'pledge', ...pledge }),
-      );
-    const { fullHistory, goalAchievedAt } = describe(record, now, true);
-    let recentPeriods = 0;
-    for (let index = fullHistory.length - 1; index >= 0; index--) {
-      const { key, count, done } = fullHistory[index];
-      if (!count || (recentPeriods >= 3 && key !== goalAchievedAt)) continue;
-      const at = periodStart(record.createdAt, record.cadence, index)
-        .toISOString()
-        .slice(0, 10);
-      if (recentPeriods < 3) {
-        entries.push(
-          activityEntry(record, at, { type: 'checkin', completed: done }),
-        );
-        recentPeriods++;
-      }
-      if (key === goalAchievedAt)
-        entries.push(activityEntry(record, at, { type: 'goal' }));
+export async function setWitness(id: string, input: Raw<WitnessInput>) {
+  return withRecord(id, async (db, record, now) => {
+    record.witness = witnessName(input?.witness);
+    await db
+      .update(declarations)
+      .set({ witness: record.witness })
+      .where(eq(declarations.id, id));
+    return describe(record, now);
+  });
+}
+export async function addWitnessCheer(id: string) {
+  return withRecord(id, async (db, record, now) => {
+    if (!record.witness) throw new InvalidInput('証人が設定されていません');
+    record.witnessCheers++;
+    await db
+      .update(declarations)
+      .set({ witnessCheers: record.witnessCheers })
+      .where(eq(declarations.id, id));
+    await db.insert(activity).values(
+      activityEntry(record, now, {
+        type: 'witness',
+        witness: record.witness,
+      }),
+    );
+    return describe(record, now);
+  });
+}
+export async function addPledge(id: string, input: Raw<PledgeInput>) {
+  return withRecord(id, async (db, record, now) => {
+    const { supporter, amount } = input ?? {};
+    if (
+      typeof supporter !== 'string' ||
+      !supporter.trim() ||
+      Array.from(supporter.trim()).length > 50
+    ) {
+      throw new InvalidInput('応援する方の名前は1〜50文字で入力してください。');
     }
-  }
-  state.activity = [];
-  entries
-    .sort((first, second) => first.at.localeCompare(second.at))
-    .slice(-40)
-    .forEach(logActivity);
-  return { now };
+    if (typeof amount !== 'number' || ![100, 500, 1000].includes(amount))
+      throw new InvalidInput(
+        '応援金額は100円・500円・1,000円から選んでください。',
+      );
+    const pledge: Pledge = { supporter: supporter.trim(), amount, at: now };
+    await db.insert(pledges).values({ declarationId: id, ...pledge });
+    record.pledges.push(pledge);
+    await db
+      .insert(activity)
+      .values(activityEntry(record, now, { type: 'pledge', ...pledge }));
+    return describe(record, now);
+  });
 }
-
-if (needsSeed) resetAll();
+export async function advanceClock(days: unknown) {
+  return transaction(async (db) => {
+    const offset = await offsetDays(db);
+    if (
+      typeof days !== 'number' ||
+      !Number.isSafeInteger(days) ||
+      days < 0 ||
+      Date.now() + (offset + days) * dayMs >= Date.UTC(10000, 0)
+    ) {
+      throw new InvalidInput(
+        '日数は有効な範囲の0以上の整数で指定してください。',
+      );
+    }
+    await db
+      .update(meta)
+      .set({ value: String(offset + days) })
+      .where(eq(meta.key, 'offsetDays'));
+    return { now: clockAt(offset + days) };
+  });
+}
+export async function resetAll() {
+  return transaction(seedDatabase);
+}

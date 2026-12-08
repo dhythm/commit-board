@@ -1,0 +1,197 @@
+import { generateSeed } from './seed';
+import type {
+  ActivityEvent,
+  Badge,
+  Cadence,
+  DeclarationDetail,
+  DeclarationRecord,
+  DeclarationSummary,
+  HistoryCell,
+} from './types';
+
+export const dayMs = 86400000;
+
+const limits = { daily: 105, weekly: 16, monthly: 12 };
+const milestones: Record<Cadence, [number[], string]> = {
+  daily: [[100, 30, 7], '日'],
+  weekly: [[26, 12, 4], '週'],
+  monthly: [[12, 6, 3], 'か月'],
+};
+export function periodStart(date: Date | string, cadence: Cadence, step = 0) {
+  const start = new Date(date);
+  start.setUTCHours(0, 0, 0, 0);
+  if (cadence === 'monthly') start.setUTCMonth(start.getUTCMonth() + step, 1);
+  else {
+    const delta =
+      cadence === 'weekly' ? step * 7 - ((start.getUTCDay() + 6) % 7) : step;
+    start.setUTCDate(start.getUTCDate() + delta);
+  }
+  return start;
+}
+
+function periodKey(date: Date, cadence: Cadence) {
+  if (cadence !== 'weekly')
+    return date.toISOString().slice(0, cadence === 'monthly' ? 7 : 10);
+  const thursday = periodStart(date, 'weekly');
+  thursday.setUTCDate(thursday.getUTCDate() + 3);
+  const year = thursday.getUTCFullYear();
+  const week = Math.ceil(
+    ((thursday.getTime() - Date.UTC(year, 0, 1)) / dayMs + 1) / 7,
+  );
+  return `${year}-W${String(week).padStart(2, '0')}`;
+}
+
+export function describe(
+  record: DeclarationRecord,
+  now: string,
+  includeFullHistory: true,
+): DeclarationDetail;
+export function describe(
+  record: DeclarationRecord,
+  now: string,
+): DeclarationSummary;
+export function describe(
+  record: DeclarationRecord,
+  now: string,
+  includeFullHistory = false,
+): DeclarationSummary | DeclarationDetail {
+  const { pledges, goal, ...summary } = record;
+  const { cadence, target } = summary;
+  const start = periodStart(record.createdAt, cadence);
+  const counts = new Map<string, number>();
+  for (const key of record.checkins)
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  const current = periodStart(now, cadence);
+  const currentPeriodKey = periodKey(current, cadence);
+  const currentPeriodCount = counts.get(currentPeriodKey) ?? 0;
+  const currentPeriodDone = currentPeriodCount >= target;
+  const recentStart = periodStart(current, cadence, 1 - limits[cadence]);
+  const month = periodStart(now, 'monthly');
+  const lastMonth = periodStart(month, 'monthly', -1);
+  let perfect = new Date(record.createdAt) <= lastMonth;
+  let streak = 0;
+  let longestStreak = 0;
+  let periods = 0;
+  let achieved = 0;
+  let runningTotal = 0;
+  let goalAchievedAt = null;
+  const history = [];
+  const fullHistory: HistoryCell[] = [];
+  for (
+    let date = start;
+    date <= current;
+    date = periodStart(date, cadence, 1)
+  ) {
+    const key = periodKey(date, cadence);
+    const count = counts.get(key) ?? 0;
+    const done = count >= target;
+    runningTotal += count;
+    const isCurrent = key === currentPeriodKey;
+    periods++;
+    if (done) {
+      achieved++;
+      streak++;
+      longestStreak = Math.max(longestStreak, streak);
+    } else {
+      if (!isCurrent) streak = 0;
+      if (date >= lastMonth && date < month) perfect = false;
+    }
+    if (
+      !goalAchievedAt &&
+      (goal.type === 'streak' ? streak : runningTotal) >= goal.value
+    )
+      goalAchievedAt = key;
+    if (includeFullHistory || date >= recentStart) {
+      const cell = { key, count, partial: count > 0 && !done, done, isCurrent };
+      if (includeFullHistory) fullHistory.push(cell);
+      if (date >= recentStart) history.push(cell);
+    }
+  }
+  const total = record.checkins.length;
+  const achievementRate = periods
+    ? Math.round((achieved / periods) * 1000) / 10
+    : 100;
+  const badges: Badge[] = [];
+  const [thresholds, unit] = milestones[cadence];
+  const run = thresholds.find((value) => streak >= value);
+  const count = [100, 50, 10].find((value) => achieved >= value);
+  if (run) badges.push({ id: `streak-${run}`, label: `${run}${unit}連続` });
+  if (count)
+    badges.push({
+      id: `total-${count}`,
+      label: target === 1 ? `累計${count}回` : `累計${count}周期達成`,
+    });
+  if (perfect)
+    badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
+  const goalProgress = goal.type === 'streak' ? longestStreak : total;
+  const goalAchieved = goalProgress >= goal.value;
+  return {
+    ...summary,
+    tags: [...record.tags],
+    goal: { ...goal },
+    goalProgress,
+    goalAchieved,
+    goalAchievedAt,
+    rewardState: goalAchieved ? 'received' : 'escrow',
+    pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0),
+    pledgeCount: pledges.length,
+    supporterCount: new Set(pledges.map((pledge) => pledge.supporter)).size,
+    checkins: [...counts.keys()],
+    currentPeriodKey,
+    currentPeriodCount,
+    currentPeriodDone,
+    streak,
+    total,
+    history,
+    longestStreak,
+    achievementRate,
+    badges,
+    ...(includeFullHistory && {
+      fullHistory,
+      pledges: pledges.map((pledge) => ({ ...pledge })).reverse(),
+    }),
+  };
+}
+
+export function activityEntry(
+  { id, author, text }: DeclarationRecord,
+  at: string,
+  event: ActivityEvent,
+) {
+  return { at, declarationId: id, author, text, ...event };
+}
+
+export function seedData(now: string) {
+  const records = generateSeed(now, periodStart, periodKey);
+  const entries = [];
+  for (const record of records) {
+    entries.push(activityEntry(record, record.createdAt, { type: 'created' }));
+    for (const pledge of record.pledges)
+      entries.push(
+        activityEntry(record, pledge.at, { type: 'pledge', ...pledge }),
+      );
+    const { fullHistory, goalAchievedAt } = describe(record, now, true);
+    let recentPeriods = 0;
+    for (let index = fullHistory.length - 1; index >= 0; index--) {
+      const { key, count, done } = fullHistory[index];
+      if (!count || (recentPeriods >= 3 && key !== goalAchievedAt)) continue;
+      const at = periodStart(record.createdAt, record.cadence, index)
+        .toISOString()
+        .slice(0, 10);
+      if (recentPeriods < 3) {
+        entries.push(
+          activityEntry(record, at, { type: 'checkin', completed: done }),
+        );
+        recentPeriods++;
+      }
+      if (key === goalAchievedAt)
+        entries.push(activityEntry(record, at, { type: 'goal' }));
+    }
+  }
+  return {
+    records,
+    entries: entries
+      .sort((first, second) => first.at.localeCompare(second.at))
+      .slice(-40),
+  };
+}
