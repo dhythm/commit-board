@@ -215,12 +215,34 @@ function renderStats(stats) {
   }));
 }
 
+function renderActivity(entries) {
+  select('#activity-empty').hidden = entries.length > 0;
+  select('#activity-list').replaceChildren(...entries.map(({ type, at, author, text, completed, supporter, amount }) => {
+    const row = document.createElement('li');
+    row.dataset.type = type;
+    const message = document.createElement('span');
+    const subject = `${author}さんが『${text}』`;
+    switch (type) {
+      case 'created': message.textContent = `${subject}を宣言しました`; break;
+      case 'checkin': message.textContent = `${subject}にチェックインしました${completed ? '（今周期の目標を達成）' : ''}`; break;
+      case 'goal': message.textContent = `${subject}のゴールを達成しました`; break;
+      case 'pledge': message.textContent = `${supporter}さんが${author}さんの『${text}』に ${yen(amount)} の応援を約束しました`; break;
+    }
+    const date = document.createElement('time');
+    date.dateTime = at;
+    date.textContent = at.replaceAll('-', '.');
+    row.append(message, date);
+    return row;
+  }));
+}
+
 async function load() {
-  const [data, stats] = await Promise.all([api('declarations'), api('stats')]);
+  const [data, stats, feed] = await Promise.all([api('declarations'), api('stats'), api('activity')]);
   records = data.declarations;
   select('#today').dateTime = data.now;
   select('#today').textContent = data.now.replaceAll('-', '.');
   renderStats(stats);
+  renderActivity(feed.activity);
   render();
 }
 

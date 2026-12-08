@@ -51,6 +51,10 @@
       <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="pledgeTotal">応援総額順</option><option value="new">新着順</option></select></div>
       <div id="board" aria-busy="true"><p class="empty">宣言を読み込んでいます…</p></div>
     </section>
+    <section class="panel activity" aria-labelledby="activity-title">
+      <h2 id="activity-title">最近の動き</h2>
+      <ol id="activity-list"></ol><p id="activity-empty" hidden>まだ動きはありません。</p>
+    </section>
   </main>
   <footer class="wrap"><span>commit-board</span><span>公言と、日々の記録。</span></footer>
   <div id="notice" role="status"></div>

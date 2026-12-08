@@ -8,6 +8,7 @@ const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
 const milestones = { daily: [[100, 30, 7], '日'], weekly: [[26, 12, 4], '週'], monthly: [[12, 6, 3], 'か月'] };
 let offsetDays = 0;
 let declarations;
+let activity;
 export class InvalidInput extends Error {}
 
 function periodStart(date, cadence, step = 0) {
@@ -106,6 +107,20 @@ export function listDeclarations() {
   return { now, declarations: declarations.map(record => describe(record, now)) };
 }
 
+function activityEntry({ id, author, text }, type, at, fields) {
+  return { at, type, declarationId: id, author, text, ...fields };
+}
+
+function logActivity(entry) {
+  activity.push({ seq: (activity.at(-1)?.seq ?? 0) + 1, ...entry });
+}
+
+export function getActivity(limit = 30) {
+  const size = Math.trunc(Number(limit));
+  const count = Number.isNaN(size) ? 30 : Math.min(100, Math.max(1, size));
+  return { now: getClock(), activity: activity.slice(-count).reverse().map(entry => ({ ...entry })) };
+}
+
 export function getStats() {
   const { now, declarations: records } = listDeclarations();
   const today = new Date(now);
@@ -150,6 +165,7 @@ export function createDeclaration(input) {
   const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, target, createdAt: now, checkins: [], cheers: 0,
     goal: { type: goalType, value: goalValue }, pledges: [] };
   declarations.unshift(record);
+  logActivity(activityEntry(record, 'created', now));
   return describe(record, now);
 }
 
@@ -157,9 +173,13 @@ export function addCheckin(id) {
   const record = declarations.find(item => item.id === id);
   if (!record) return null;
   const now = getClock();
-  const key = periodKey(new Date(now), record.cadence);
-  if (record.checkins.filter(checkin => checkin === key).length < record.target) record.checkins.push(key);
-  return describe(record, now);
+  const before = describe(record, now);
+  if (before.currentPeriodDone) return before;
+  record.checkins.push(before.currentPeriodKey);
+  const after = describe(record, now);
+  logActivity(activityEntry(record, 'checkin', now, { completed: after.currentPeriodDone }));
+  if (!before.goalAchieved && after.goalAchieved) logActivity(activityEntry(record, 'goal', now));
+  return after;
 }
 
 export function addCheer(id) {
@@ -178,7 +198,9 @@ export function addPledge(id, input) {
   }
   if (![100, 500, 1000].includes(amount)) throw new InvalidInput('応援金額は100円・500円・1,000円から選んでください。');
   const now = getClock();
-  record.pledges.push({ supporter: supporter.trim(), amount, at: now });
+  const pledge = { supporter: supporter.trim(), amount, at: now };
+  record.pledges.push(pledge);
+  logActivity(activityEntry(record, 'pledge', now, pledge));
   return describe(record, now);
 }
 
@@ -194,6 +216,25 @@ export function resetAll() {
   offsetDays = 0;
   const now = getClock();
   declarations = generateSeed(now, periodStart, periodKey);
+  const entries = [];
+  for (const record of declarations) {
+    entries.push(activityEntry(record, 'created', record.createdAt));
+    for (const pledge of record.pledges) entries.push(activityEntry(record, 'pledge', pledge.at, pledge));
+    const { fullHistory, goalAchievedAt } = describe(record, now, true);
+    let recentPeriods = 0;
+    for (let index = fullHistory.length - 1; index >= 0; index--) {
+      const { key, count, done } = fullHistory[index];
+      if (!count || (recentPeriods >= 3 && key !== goalAchievedAt)) continue;
+      const at = periodStart(record.createdAt, record.cadence, index).toISOString().slice(0, 10);
+      if (recentPeriods < 3) {
+        entries.push(activityEntry(record, 'checkin', at, { completed: done }));
+        recentPeriods++;
+      }
+      if (key === goalAchievedAt) entries.push(activityEntry(record, 'goal', at));
+    }
+  }
+  activity = [];
+  entries.sort((first, second) => first.at.localeCompare(second.at)).slice(-40).forEach(logActivity);
   return { now };
 }
 

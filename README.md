@@ -48,6 +48,10 @@ PORT=4000 node server.js
 
 **金額はモックで実決済は未実装。** `POST /api/declarations/:id/pledge` は `addPledge` に記録を依頼するだけです。将来、決済プロバイダ連携に差し替えるポイントは `addPledge` の先です。
 
+## 最近の動き
+
+「みんなの宣言」の下に、ボード全体の宣言・チェックイン・ゴール達成・応援プレッジを新着順で表示します。ハートの応援と達成済み周期の再チェックインは記録しません。`GET /api/activity` は既定で30件、`?limit=` で1〜100件を取得できます。
+
 ## 構成
 
 | ファイル | 役割 |
@@ -63,7 +67,7 @@ PORT=4000 node server.js
 
 ## モックからDBへ
 
-APIハンドラは `listDeclarations` / `getDeclaration` / `getStats` / `createDeclaration` / `addCheckin` / `addCheer` / `getClock` / `advanceClock` / `resetAll` のインターフェースに依存し、配列や周期の内部表現には触れません。DB版では入出力を保ったまま保存処理を置き換え、非同期化した関数はハンドラで `await` します。周期ごとのカウンターを使う場合は、上限判定と加算を不可分な操作にして、同時チェックインでも目標を超えないようにします。
+APIハンドラは `listDeclarations` / `getDeclaration` / `getStats` / `getActivity` / `createDeclaration` / `addCheckin` / `addCheer` / `addPledge` / `getClock` / `advanceClock` / `resetAll` のインターフェースに依存し、配列や周期の内部表現には触れません。DB版では入出力を保ったまま保存処理を置き換え、非同期化した関数はハンドラで `await` します。周期ごとのカウンターを使う場合は、上限判定と加算を不可分な操作にして、同時チェックインでも目標を超えないようにします。
 
 日界は環境に依存しない **UTC 0時**。毎週は月曜開始のISO週年・週番号、毎月は暦月を使用します。周期キー・履歴・ストリークの計算はDBへ移行しても再利用できます。認証や永続化はなく、時計操作は全閲覧者で共有するため、ローカルデモ向けです。
 
