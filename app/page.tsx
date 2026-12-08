@@ -2,13 +2,18 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useBoard } from './board-context';
+import { fetchDetail, useBoard } from './board-context';
 import { BoardList } from './board-list';
 import { Card } from './declaration';
 import { modes } from './board-format';
 import { Intro, Compose } from './board-sections';
 import { periodStart } from '../lib/domain';
-import type { Cadence, Tag, CreateDeclarationInput } from '../lib/types';
+import type {
+  Cadence,
+  Tag,
+  CreateDeclarationInput,
+  DeclarationSummary,
+} from '../lib/types';
 const orders = {
   streak: 'ストリーク順',
   total: '累計順',
@@ -33,18 +38,57 @@ function BoardCompose({
       record.confirmed &&
       !record.draft,
   );
-  function clearSequel() {
+  const relayId = params.get('relayFrom');
+  const listed = board?.declarations.find((record) => record.id === relayId);
+  const lookup = board?.user && !listed && !predecessor ? relayId : null;
+  const viewerId = board?.user?.id;
+  const [result, setResult] = useState<{
+    record: DeclarationSummary | null;
+    id: string;
+    viewerId: string;
+  }>();
+  useEffect(() => {
+    if (!lookup || !viewerId) return;
+    const controller = new AbortController();
+    const receive = (record: DeclarationSummary | null) => {
+      if (!controller.signal.aborted)
+        setResult({ record, id: lookup, viewerId });
+    };
+    void fetchDetail(lookup, controller.signal).then(receive, () =>
+      receive(null),
+    );
+    return () => controller.abort();
+  }, [lookup, viewerId]);
+  const fetched =
+    result && result.id === lookup && result.viewerId === viewerId
+      ? result
+      : undefined;
+  const source = listed ?? fetched?.record;
+  const relaySource =
+    viewerId &&
+    !predecessor &&
+    source?.confirmed &&
+    !source.draft &&
+    source.userId !== viewerId &&
+    source.visibility !== 'private'
+      ? source
+      : undefined;
+  function clearSource() {
     const nextParams = new URLSearchParams(params);
     nextParams.delete('sequelOf');
+    nextParams.delete('relayFrom');
     router.replace(nextParams.size ? `/?${nextParams}` : '/', {
       scroll: false,
     });
   }
+  if (lookup && !fetched)
+    return <p role="status">リレー元の宣言を読み込んでいます…</p>;
   return (
     <Compose
-      key={predecessor?.id ?? ''}
+      key={predecessor ? `sequel:${predecessor.id}` : (relaySource?.id ?? '')}
       predecessor={predecessor}
-      clearSequel={clearSequel}
+      relaySource={relaySource}
+      clearSource={clearSource}
       today={board?.now}
       name={board?.user?.name}
       login={openLogin}

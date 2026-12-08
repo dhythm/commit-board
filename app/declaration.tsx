@@ -531,6 +531,47 @@ export function Lineage({
   );
 }
 
+export function RelayLineage({
+  record,
+  userId,
+}: {
+  record: DeclarationDetail;
+  userId?: string | null;
+}) {
+  const canRelay =
+    userId && record.userId !== userId && record.confirmed && !record.draft;
+  if (!canRelay && !record.relayLegs.length) return null;
+  return (
+    <section className="lineage" aria-labelledby="relay-title">
+      <h3 id="relay-title">リレーの系譜</h3>
+      {record.relayLegs.length > 0 && (
+        <ol>
+          {record.relayLegs.map((leg) => (
+            <li key={leg.id} value={leg.order}>
+              {leg.name}さん：
+              <Link
+                href={`/declarations/${encodeURIComponent(leg.id)}`}
+                aria-current={leg.id === record.id ? 'page' : undefined}
+              >
+                {leg.text}
+              </Link>
+              （{leg.confirmed ? '達成済み' : '未達成'}）
+            </li>
+          ))}
+        </ol>
+      )}
+      {canRelay && (
+        <Link
+          className="sequel-action"
+          href={`/?relayFrom=${encodeURIComponent(record.id)}`}
+        >
+          リレーをつなぐ
+        </Link>
+      )}
+    </section>
+  );
+}
+
 export function DetailView({
   today,
   notify,
@@ -612,6 +653,7 @@ export function DetailView({
       </dl>
       <Chips record={record} detail />
       <Lineage record={record} userId={userId} />
+      <RelayLineage record={record} userId={userId} />
       {userId && userId === record.userId && (
         <form
           className="goal-settings-form"

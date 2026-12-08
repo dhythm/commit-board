@@ -21,6 +21,9 @@ async function connect() {
       );
       await tx.execute(sql`ALTER TABLE declarations
         ADD COLUMN IF NOT EXISTS predecessor_id text,
+        ADD COLUMN IF NOT EXISTS relay_id text,
+        ADD COLUMN IF NOT EXISTS relay_order integer,
+        ADD COLUMN IF NOT EXISTS relay_from_id text,
         ADD COLUMN IF NOT EXISTS draft boolean NOT NULL DEFAULT false,
         ADD COLUMN IF NOT EXISTS pledge_goal integer,
         ADD COLUMN IF NOT EXISTS requires_approval boolean NOT NULL DEFAULT false,

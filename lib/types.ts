@@ -39,6 +39,7 @@ export interface WitnessInput {
 }
 export interface CreateDeclarationInput extends WitnessInput {
   predecessorId?: string;
+  relayFromId?: string;
   draft?: boolean;
   requiresApproval?: boolean;
   visibility?: Visibility;
@@ -82,6 +83,8 @@ export interface UnansweredQuestion extends DeclarationQuestion {
 }
 export interface DeclarationRecord {
   predecessorId: string | null;
+  relayId: string | null;
+  relayOrder: number | null;
   draft: boolean;
   userId: string | null;
   visibility: Visibility;
@@ -145,6 +148,13 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  relayLegs: {
+    id: string;
+    text: string;
+    name: string;
+    order: number;
+    confirmed: boolean;
+  }[];
   predecessor: Pick<DeclarationRecord, 'id' | 'text'> | null;
   sequels: Pick<DeclarationRecord, 'id' | 'text'>[];
   reservedMessages: ReservedMessage[] | null;
@@ -172,6 +182,7 @@ export interface DeclarationList {
   declarations: DeclarationSummary[];
 }
 export type ActivityEvent =
+  | { type: 'relay'; fromName: string; sourceText: string }
   | { type: 'sequel'; predecessorText: string }
   | { type: 'created' | 'goal' }
   | { type: 'reserve'; supporter: string }

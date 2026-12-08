@@ -142,7 +142,8 @@ export function Intro() {
 
 export function Compose({
   predecessor,
-  clearSequel,
+  relaySource,
+  clearSource,
   today,
   name,
   login,
@@ -150,7 +151,8 @@ export function Compose({
   create,
 }: {
   predecessor?: DeclarationSummary;
-  clearSequel: () => void;
+  relaySource?: DeclarationSummary;
+  clearSource: () => void;
   availableTags: readonly Tag[];
   today?: string;
   name?: string;
@@ -158,16 +160,15 @@ export function Compose({
   create: (input: CreateDeclarationInput) => Promise<boolean>;
 }) {
   const textRef = useRef<HTMLInputElement>(null);
-  const [cadence, setCadence] = useState<Cadence>(
-    predecessor?.cadence ?? 'daily',
-  );
-  const [target, setTarget] = useState(String(predecessor?.target ?? 1));
+  const source = relaySource ?? predecessor;
+  const [cadence, setCadence] = useState<Cadence>(source?.cadence ?? 'daily');
+  const [target, setTarget] = useState(String(source?.target ?? 1));
   const [goalType, setGoalType] = useState<GoalType>(
-    predecessor?.goal.type ?? 'streak',
+    source?.goal.type ?? 'streak',
   );
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [goalValue, setGoalValue] = useState<number | string>(
-    predecessor?.goal.value ?? defaultGoals.daily,
+    source?.goal.value ?? defaultGoals.daily,
   );
   const [tags, setTags] = useState<Tag[]>([]);
   const { period, unit, maxTarget } = modes[cadence];
@@ -196,6 +197,7 @@ export function Compose({
     if (
       await create({
         predecessorId: predecessor?.id,
+        relayFromId: relaySource?.id,
         draft: input.get('intent') === 'draft',
         ...(pledgeGoal ? { pledgeGoal: Number(pledgeGoal) } : {}),
         ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
@@ -211,7 +213,7 @@ export function Compose({
       })
     ) {
       form.reset();
-      if (predecessor) clearSequel();
+      if (source) clearSource();
       setCadence('daily');
       setTarget('1');
       setGoalType('streak');
@@ -230,10 +232,14 @@ export function Compose({
         </div>
       ) : (
         <form id="compose" onSubmit={submit}>
-          {predecessor && (
+          {source && (
             <div className="sequel-notice">
-              <span>『{predecessor.text}』の続編を宣言します</span>
-              <button type="button" onClick={clearSequel}>
+              <span>
+                {relaySource
+                  ? `${relaySource.author}さんの『${source.text}』のリレーをつなぎます`
+                  : `『${source.text}』の続編を宣言します`}
+              </span>
+              <button type="button" onClick={clearSource}>
                 解除
               </button>
             </div>
@@ -261,6 +267,7 @@ export function Compose({
               <label className="blank blank-text">
                 <input
                   ref={textRef}
+                  defaultValue={relaySource?.text}
                   name="text"
                   required
                   placeholder="毎朝15分、散歩する"
@@ -581,6 +588,10 @@ function activityMessage(entry: ActivityEntry) {
   const { type, author, text } = entry;
   const subject = `${author}さんが『${text}』`;
   switch (type) {
+    case 'relay':
+      return entry.sourceText
+        ? `${author}さんが${entry.fromName}さんの『${entry.sourceText}』のリレーをつないで宣言しました`
+        : `${author}さんがリレーをつないで宣言しました`;
     case 'sequel':
       return entry.predecessorText
         ? `${author}さんが『${entry.predecessorText}』の続編『${text}』を宣言しました`

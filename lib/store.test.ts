@@ -139,6 +139,103 @@ describe('宣言の続編', () => {
   });
 });
 
+describe('宣言のリレー', () => {
+  const runner = { id: 'seed-user-2', name: '次の人' };
+
+  it('閲覧できる達成確定済みの他人の宣言だけを引き継げる', async () => {
+    const root = await create({
+      goalValue: 1,
+      witness: '証人',
+      requiresApproval: true,
+    });
+    const relay = () => create({ relayFromId: root.id }, runner);
+    for (const relayFromId of ['', 'missing', 'seed-draft-1'])
+      await expect(create({ relayFromId }, runner)).rejects.toThrow(
+        InvalidInput,
+      );
+    await expect(relay()).rejects.toThrow(InvalidInput);
+    await addCheckin(root.id);
+    await expect(relay()).rejects.toThrow(InvalidInput);
+    await approve(root.id);
+    await expect(create({ relayFromId: root.id })).rejects.toThrow(
+      InvalidInput,
+    );
+    await setVisibility(root.id, { visibility: 'private' });
+    await expect(relay()).rejects.toThrow(InvalidInput);
+    expect(await getDeclaration(root.id, owner.id)).toMatchObject({
+      relayId: null,
+      relayOrder: null,
+      relayLegs: [],
+    });
+    await setVisibility(root.id, { visibility: 'limited' });
+    expect(await relay()).toMatchObject({ relayId: root.id, relayOrder: 2 });
+  });
+
+  it('分岐もチェーン全体で採番し、系譜とイベントは各宣言の公開範囲を守る', async () => {
+    const root = await create({ text: '元のテーマ', goalValue: 1 });
+    await addCheckin(root.id);
+    const pass = (options: Partial<CreateDeclarationInput>) =>
+      create({ relayFromId: root.id, ...options }, runner);
+    const [second, third] = await Promise.all([
+      pass({ text: '編集したテーマ', goalValue: 1 }),
+      pass({ visibility: 'private' }),
+    ]);
+    await addCheckin(second.id);
+    const draft = await create({ relayFromId: second.id, draft: true });
+    const last = await pass({ visibility: 'limited' });
+    const legs = async (viewer?: string) =>
+      (await getDeclaration(second.id, viewer))?.relayLegs;
+    expect(await legs()).toEqual([
+      {
+        id: root.id,
+        name: owner.name,
+        text: root.text,
+        order: 1,
+        confirmed: true,
+      },
+      {
+        id: second.id,
+        name: runner.name,
+        text: second.text,
+        order: 2,
+        confirmed: true,
+      },
+      {
+        id: last.id,
+        name: runner.name,
+        text: last.text,
+        order: 5,
+        confirmed: false,
+      },
+    ]);
+    expect((await legs(owner.id))?.map((leg) => leg.id)).toEqual([
+      root.id,
+      second.id,
+      draft.id,
+      last.id,
+    ]);
+    expect((await legs(runner.id))?.map((leg) => leg.id)).toEqual([
+      root.id,
+      second.id,
+      third.id,
+      last.id,
+    ]);
+    const events = async (id: string) =>
+      (await getActivity()).activity.filter(
+        (entry) => entry.declarationId === id,
+      );
+    expect(await events(draft.id)).toEqual([]);
+    await publishDraft(draft.id, owner);
+    expect(await events(draft.id)).toMatchObject([
+      { type: 'relay', fromName: runner.name, sourceText: second.text },
+    ]);
+    await setVisibility(second.id, { visibility: 'limited' });
+    expect(await events(draft.id)).toMatchObject([
+      { type: 'relay', fromName: '', sourceText: '' },
+    ]);
+  });
+});
+
 describe('宣言の下書き', () => {
   const other = { id: 'seed-user-2' };
 

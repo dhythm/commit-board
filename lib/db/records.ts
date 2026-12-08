@@ -5,6 +5,7 @@ import {
   getTableColumns,
   isNotNull,
   isNull,
+  max,
   or,
   sql,
   type SQL,
@@ -134,7 +135,12 @@ export function recordPublication(
     declarationId: record.id,
     text: record.text,
     author: record.author,
-    type: record.predecessorId ? 'sequel' : 'created',
+    type:
+      (record.relayOrder ?? 0) > 1
+        ? 'relay'
+        : record.predecessorId
+          ? 'sequel'
+          : 'created',
   });
 }
 
@@ -164,9 +170,28 @@ export async function readLineage(
   };
 }
 
+export async function nextRelayLeg(
+  db: PgliteDatabase,
+  source: DeclarationRecord,
+) {
+  const relayId = source.relayId ?? source.id;
+  if (!source.relayId) {
+    await db
+      .update(declarations)
+      .set({ relayId, relayOrder: 1 })
+      .where(eq(declarations.id, source.id));
+  }
+  const [chain] = await db
+    .select({ last: max(declarations.relayOrder) })
+    .from(declarations)
+    .where(eq(declarations.relayId, relayId));
+  return { relayId, relayOrder: chain.last! + 1 };
+}
+
 export async function insertRecord(
   db: PgliteDatabase,
   record: DeclarationRecord,
+  relayFromId?: string,
 ) {
   const {
     checkins: keys,
@@ -177,9 +202,12 @@ export async function insertRecord(
     goal,
     ...row
   } = record;
-  await db
-    .insert(declarations)
-    .values({ ...row, goalType: goal.type, goalValue: goal.value });
+  await db.insert(declarations).values({
+    ...row,
+    relayFromId,
+    goalType: goal.type,
+    goalValue: goal.value,
+  });
   if (keys.length)
     await db
       .insert(checkins)
@@ -255,10 +283,24 @@ export async function readActivity(
   const size = Math.trunc(Number(limit));
   const count = Number.isNaN(size) ? 30 : Math.min(100, Math.max(1, size));
   const predecessor = alias(declarations, 'predecessor');
+  const relaySource = alias(declarations, 'relay_source');
   const rows = await db
-    .select({ ...getTableColumns(activity), predecessorText: predecessor.text })
+    .select({
+      ...getTableColumns(activity),
+      predecessorText: predecessor.text,
+      fromName: relaySource.author,
+      sourceText: relaySource.text,
+    })
     .from(activity)
     .innerJoin(declarations, eq(activity.declarationId, declarations.id))
+    .leftJoin(
+      relaySource,
+      and(
+        eq(relaySource.id, declarations.relayFromId),
+        eq(relaySource.visibility, 'public'),
+        eq(relaySource.draft, false),
+      ),
+    )
     .leftJoin(
       predecessor,
       and(
@@ -275,6 +317,8 @@ export async function readActivity(
       type,
       completed,
       predecessorText,
+      fromName,
+      sourceText,
       body,
       witness,
       supporter,
@@ -282,6 +326,13 @@ export async function readActivity(
       ...entry
     }): ActivityEntry => {
       switch (type) {
+        case 'relay':
+          return {
+            ...entry,
+            type,
+            fromName: fromName ?? '',
+            sourceText: sourceText ?? '',
+          };
         case 'sequel':
           return { ...entry, type, predecessorText: predecessorText ?? '' };
         case 'reserve':
@@ -354,13 +405,30 @@ export function readUnanswered(
     .orderBy(desc(questions.at), desc(questions.id));
 }
 
-export async function readRecords(db: PgliteDatabase, condition: SQL) {
-  const { position, ...columns } = getTableColumns(declarations);
+function omitColumns<Columns, Key extends keyof Columns>(
+  columns: Columns,
+  ...keys: Key[]
+): Omit<Columns, Key> {
+  const selected = { ...columns };
+  for (const key of keys) delete selected[key];
+  return selected;
+}
+
+export async function readRecords(
+  db: PgliteDatabase,
+  condition: SQL,
+  orderBy = desc(declarations.position),
+) {
+  const columns = omitColumns(
+    getTableColumns(declarations),
+    'position',
+    'relayFromId',
+  );
   const rows = await db
     .select(columns)
     .from(declarations)
     .where(condition)
-    .orderBy(desc(position));
+    .orderBy(orderBy);
   const records = new Map<string, DeclarationRecord>();
   for (const { goalType, goalValue, ...row } of rows) {
     records.set(row.id, {

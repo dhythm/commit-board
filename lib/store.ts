@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
@@ -14,6 +14,7 @@ import {
   readUnanswered,
   readWitnessComments,
   insertRecord,
+  nextRelayLeg,
   insertReservation,
   updateDeadline,
   updatePledgeGoal,
@@ -117,9 +118,23 @@ export async function getDeclaration(id: string, viewerUserId?: string) {
         )),
       );
       const witnessComments = await readWitnessComments(db, id);
+      const legs = record.relayId
+        ? await readRecords(
+            db,
+            and(eq(declarations.relayId, record.relayId), visible)!,
+            asc(declarations.relayOrder),
+          )
+        : [];
       return {
         ...describe(record, now, true),
         ...(await readLineage(db, record, visible)),
+        relayLegs: legs.map((leg) => ({
+          id: leg.id,
+          text: leg.text,
+          name: leg.author,
+          order: leg.relayOrder!,
+          confirmed: describe(leg, now).confirmed,
+        })),
         watching,
         watcherCount,
         witnessComments,
@@ -483,6 +498,8 @@ export async function createDeclaration(
     const now = await readClock(db);
     const record: DeclarationRecord = {
       predecessorId: null,
+      relayId: null,
+      relayOrder: null,
       id: randomUUID(),
       draft,
       visibility: validateVisibility(visibility),
@@ -513,6 +530,28 @@ export async function createDeclaration(
       questions: [],
       reservedMessages: [],
     };
+    const { relayFromId } = input;
+    if (relayFromId !== undefined) {
+      if (typeof relayFromId !== 'string' || input.predecessorId !== undefined)
+        throw new InvalidInput('リレー元の宣言を確認してください。');
+      const [source] = await readRecords(
+        db,
+        and(
+          eq(declarations.id, relayFromId),
+          published,
+          ne(declarations.visibility, 'private'),
+        )!,
+      );
+      if (
+        !source ||
+        source.userId === user.id ||
+        !describe(source, now).confirmed
+      )
+        throw new InvalidInput(
+          'リレーをつなげるのは達成が確定した他の人の宣言だけです。',
+        );
+      Object.assign(record, await nextRelayLeg(db, source));
+    }
     if (input.predecessorId !== undefined) {
       const [predecessor] =
         typeof input.predecessorId === 'string'
@@ -531,7 +570,7 @@ export async function createDeclaration(
         );
       record.predecessorId = predecessor.id;
     }
-    await insertRecord(db, record);
+    await insertRecord(db, record, relayFromId);
     if (!draft) await recordPublication(db, record, now);
     return describe(record, now);
   });

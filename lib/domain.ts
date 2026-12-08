@@ -44,7 +44,12 @@ function periodKey(date: Date, cadence: Cadence) {
 
 type DescribedDetail = Omit<
   DeclarationDetail,
-  'watching' | 'watcherCount' | 'witnessComments' | 'predecessor' | 'sequels'
+  | 'watching'
+  | 'watcherCount'
+  | 'witnessComments'
+  | 'predecessor'
+  | 'sequels'
+  | 'relayLegs'
 >;
 
 export function describe(
