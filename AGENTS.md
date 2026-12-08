@@ -15,3 +15,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## PR のルール（オーナー指示）
+
+- 画面に影響する変更の PR には、変更後の画面が分かるスクリーンショットを必ず貼ること。レビュアー（オーナー）が文字だけでは見た目を判断できないため、「PR を見ればどういう画面になるか分かる」状態にする。
+- スクリーンショットは PR の説明やコメントへの添付として貼る。**リポジトリにはコミットしない**（画像ファイルを git 管理に含めない）。
+- 画面変更のない PR（内部リファクタ、テストのみ等）はこの限りではないが、その旨を PR に一言書く。
