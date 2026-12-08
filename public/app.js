@@ -9,11 +9,14 @@ let records = [];
 let filter = 'all';
 let busy = false;
 let noticeTimer;
+const dialog = select('#detail');
 
 function notify(message) {
   clearTimeout(noticeTimer);
-  select('#notice').textContent = message;
-  noticeTimer = setTimeout(() => { select('#notice').textContent = ''; }, 4500);
+  const notice = select(dialog.open ? '#detail-notice' : '#notice');
+  select('#notice').textContent = '';
+  notice.textContent = message;
+  noticeTimer = setTimeout(() => { notice.textContent = ''; }, 4500);
 }
 
 async function api(path, data) {
@@ -23,45 +26,95 @@ async function api(path, data) {
   return response.json();
 }
 
+function renderStatus(root, record) {
+  const mode = modes[record.cadence];
+  root.classList.toggle('complete', record.currentPeriodDone);
+  root.style.setProperty('--accent', `var(--${mode.accent})`);
+  root.style.setProperty('--ink', `var(--${mode.ink})`);
+  const part = selector => root.querySelector(selector);
+  part('.badge').textContent = mode.label;
+  part('.name').textContent = record.author;
+  part('.badges').replaceChildren(...record.badges.slice(0, 3).map(badge => {
+    const chip = document.createElement('span');
+    chip.textContent = badge.label;
+    return chip;
+  }));
+  part('.state').textContent = `今周期：${record.currentPeriodDone ? '済' : 'まだ'}`;
+  const button = part('.checkin');
+  button.disabled = record.currentPeriodDone;
+  part('.checkin span').textContent = record.currentPeriodDone ? '済み' : mode.button;
+  button.onclick = event => {
+    event.stopPropagation();
+    mutate(async () => {
+      await api(`declarations/${record.id}/checkin`, {});
+      await load();
+      if (root === dialog && dialog.open) await loadDetail(record.id);
+      notify('チェックインしました。');
+    });
+  };
+}
+
 function cardFor(record) {
   const mode = modes[record.cadence];
   const card = select('#card').content.firstElementChild.cloneNode(true);
   const part = selector => card.querySelector(selector);
   card.classList.add(record.cadence);
-  card.classList.toggle('complete', record.currentPeriodDone);
-  card.style.setProperty('--accent', `var(--${mode.accent})`);
-  card.style.setProperty('--ink', `var(--${mode.ink})`);
+  renderStatus(card, record);
   card.style.setProperty('--size', mode.size);
   card.style.setProperty('--avatar', `var(--${avatars[record.author.codePointAt(0) % avatars.length]})`);
-  part('.badge').textContent = mode.label;
   part('.serial').textContent = `LOG / ${String(records.length - records.indexOf(record)).padStart(3, '0')}`;
-  part('h3').textContent = record.text;
+  const trigger = part('.detail-trigger');
+  trigger.textContent = record.text;
+  trigger.id = `detail-${record.id}`;
+  card.addEventListener('click', event => {
+    if (event.target.closest('.checkin')) return;
+    mutate(async () => {
+      await loadDetail(record.id);
+      select('#detail-notice').textContent = '';
+      dialog.showModal();
+      dialog.scrollTop = 0;
+    });
+  });
   part('.avatar').textContent = Array.from(record.author)[0];
-  part('.name').textContent = record.author;
   part('.streak').textContent = record.streak;
   part('.unit').textContent = `${mode.unit}連続`;
   part('.total b').textContent = record.total;
   part('.history-title small').textContent = `直近${record.history.length}${mode.unit}`;
-  const plot = part('.plot');
+  renderPlot(part('.plot'), record.history, `直近${record.history.length}${mode.unit}`);
+  return card;
+}
+
+function renderPlot(plot, history, label) {
+  plot.replaceChildren();
   plot.setAttribute('role', 'img');
-  plot.setAttribute('aria-label', `直近${record.history.length}${mode.unit}のうち${record.history.filter(period => period.done).length}回実施`);
-  for (const period of record.history) {
+  plot.setAttribute('aria-label', `${label}のうち${history.filter(period => period.done).length}回実施`);
+  for (const period of history) {
     const cell = document.createElement('span');
     cell.className = `cell${period.done ? ' done' : ''}${period.isCurrent ? ' current' : ''}`;
     cell.title = `${period.key}：${period.done ? '済' : 'まだ'}${period.isCurrent ? '（今周期）' : ''}`;
     plot.append(cell);
   }
-  part('.state').textContent = `今周期：${record.currentPeriodDone ? '済' : 'まだ'}`;
-  const button = part('.checkin');
-  button.disabled = record.currentPeriodDone;
-  part('.checkin span').textContent = record.currentPeriodDone ? '済み' : mode.button;
-  button.addEventListener('click', () => mutate(async () => {
-    await api(`declarations/${record.id}/checkin`, {});
-    await load();
-    notify('チェックインしました。');
-  }));
-  return card;
 }
+
+async function loadDetail(id) {
+  const record = await api(`declarations/${id}`);
+  const { unit } = modes[record.cadence];
+  const part = selector => dialog.querySelector(selector);
+  dialog.dataset.id = id;
+  dialog.dataset.cadence = record.cadence;
+  renderStatus(dialog, record);
+  part('h2').textContent = record.text;
+  part('time').dateTime = part('time').textContent = record.createdAt;
+  part('.streak-now').textContent = `${record.streak}${unit}`;
+  part('.longest').textContent = `${record.longestStreak}${unit}`;
+  part('.count').textContent = `${record.total}回`;
+  part('.rate').textContent = `${record.achievementRate}%`;
+  renderPlot(part('.plot'), record.fullHistory, `全${record.fullHistory.length}${unit}`);
+}
+
+select('#detail-close').addEventListener('click', () => dialog.close());
+dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+dialog.addEventListener('close', () => document.getElementById(`detail-${dialog.dataset.id}`)?.focus());
 
 function render() {
   const order = select('#sort').value;

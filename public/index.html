@@ -36,9 +36,19 @@
   </main>
   <footer class="wrap"><span>commit-board</span><span>公言と、日々の記録。</span></footer>
   <div id="notice" role="status"></div>
+  <dialog id="detail" class="panel" aria-labelledby="detail-title"><div class="detail-body">
+    <div class="card-top"><span class="badge"></span><button id="detail-close" autofocus>閉じる</button></div>
+    <h2 id="detail-title"></h2><p class="detail-meta"><span class="name"></span> · 開始日 <time></time></p>
+    <dl class="stats"><div><dt>現在の連続</dt><dd class="streak-now"></dd></div><div><dt>最長連続</dt><dd class="longest"></dd></div><div><dt>累計</dt><dd class="count"></dd></div><div><dt>達成率</dt><dd class="rate"></dd></div></dl>
+    <div class="badges"></div>
+    <div class="history"><h3 class="history-title">全チェックイン履歴</h3><div class="plot"></div></div>
+    <div class="card-bottom"><span class="state"></span><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
+    <p id="detail-notice" role="status"></p>
+  </div></dialog>
   <template id="card"><article class="panel card">
-    <div class="card-top"><span class="badge"></span><span class="serial"></span></div><h3></h3><div class="author"><span class="avatar" aria-hidden="true"></span><span class="name"></span></div>
+    <div class="card-top"><span class="badge"></span><span class="serial"></span></div><h3><button class="detail-trigger" aria-haspopup="dialog"></button></h3><div class="author"><span class="avatar" aria-hidden="true"></span><span class="name"></span></div>
     <div class="metrics"><div><strong class="streak"></strong><span class="unit"></span></div><div class="total">累計 <b></b> 回</div></div>
+    <div class="badges"></div>
     <div class="history"><div class="history-title"><span>チェックイン履歴</span><small></small></div><div class="plot"></div></div>
     <div class="card-bottom"><span class="state"></span><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
   </article></template>

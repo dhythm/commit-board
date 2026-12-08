@@ -25,6 +25,13 @@ const server = http.createServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname;
     if (req.method === 'GET' && path === '/api/declarations') return json(res, 200, store.listDeclarations());
+    if (req.method === 'GET') {
+      const detail = path.match(/^\/api\/declarations\/([^/]+)$/);
+      if (detail) {
+        const record = store.getDeclaration(detail[1]);
+        return record ? json(res, 200, record) : json(res, 404, { error: '見つかりませんでした。' });
+      }
+    }
     if (req.method === 'POST') {
       if (path === '/api/declarations') return json(res, 201, store.createDeclaration(await body(req)));
       if (path === '/api/demo/advance') return json(res, 200, store.advanceClock((await body(req))?.days));

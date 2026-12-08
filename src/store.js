@@ -3,6 +3,7 @@ import { generateSeed } from './seed.js';
 
 const dayMs = 86400000;
 const limits = new Map([['daily', 105], ['weekly', 16], ['monthly', 12]]);
+const milestones = { daily: [[100, 30, 7], '日'], weekly: [[26, 12, 4], '週'], monthly: [[12, 6, 3], 'か月'] };
 let offsetDays = 0;
 let declarations;
 export class InvalidInput extends Error {}
@@ -31,22 +32,58 @@ export function getClock() {
   return new Date(Date.now() + offsetDays * dayMs).toISOString().slice(0, 10);
 }
 
-function describe(record, now) {
+function describe(record, now, includeFullHistory = false) {
   const { cadence } = record;
   const start = periodStart(record.createdAt, cadence);
   const checked = new Set(record.checkins);
-  const keyAt = step => periodKey(periodStart(now, cadence, step), cadence);
-  const currentPeriodKey = keyAt(0);
+  const current = periodStart(now, cadence);
+  const currentPeriodKey = periodKey(current, cadence);
   const currentPeriodDone = checked.has(currentPeriodKey);
+  const recentStart = periodStart(current, cadence, 1 - limits.get(cadence));
+  const month = periodStart(now, 'monthly');
+  const lastMonth = periodStart(month, 'monthly', -1);
+  let perfect = new Date(record.createdAt) <= lastMonth;
   let streak = 0;
-  for (let step = currentPeriodDone ? 0 : -1; periodStart(now, cadence, step) >= start && checked.has(keyAt(step)); step--) streak++;
+  let longestStreak = 0;
+  let periods = 0;
+  let achieved = 0;
   const history = [];
-  for (let step = 1 - limits.get(cadence); step <= 0; step++) {
-    if (periodStart(now, cadence, step) < start) continue;
-    const key = keyAt(step);
-    history.push({ key, done: checked.has(key), isCurrent: step === 0 });
+  const fullHistory = includeFullHistory ? [] : undefined;
+  for (let date = start; date <= current; date = periodStart(date, cadence, 1)) {
+    const key = periodKey(date, cadence);
+    const done = checked.has(key);
+    const isCurrent = key === currentPeriodKey;
+    periods++;
+    if (done) {
+      achieved++;
+      streak++;
+      longestStreak = Math.max(longestStreak, streak);
+    } else {
+      if (!isCurrent) streak = 0;
+      if (date >= lastMonth && date < month) perfect = false;
+    }
+    if (includeFullHistory || date >= recentStart) {
+      const cell = { key, done, isCurrent };
+      fullHistory?.push(cell);
+      if (date >= recentStart) history.push(cell);
+    }
   }
-  return { ...record, checkins: [...checked], currentPeriodKey, currentPeriodDone, streak, total: checked.size, history };
+  const total = checked.size;
+  const achievementRate = periods ? Math.round(achieved / periods * 1000) / 10 : 100;
+  const badges = [];
+  const [thresholds, unit] = milestones[cadence];
+  const run = thresholds.find(value => streak >= value);
+  const count = [100, 50, 10].find(value => total >= value);
+  if (run) badges.push({ id: `streak-${run}`, label: `${run}${unit}連続` });
+  if (count) badges.push({ id: `total-${count}`, label: `累計${count}回` });
+  if (perfect) badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
+  return { ...record, checkins: [...checked], currentPeriodKey, currentPeriodDone, streak, total, history,
+    longestStreak, achievementRate, badges, ...(includeFullHistory && { fullHistory }) };
+}
+
+export function getDeclaration(id) {
+  const record = declarations.find(item => item.id === id);
+  return record ? describe(record, getClock(), true) : null;
 }
 
 export function listDeclarations() {
