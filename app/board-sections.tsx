@@ -66,7 +66,7 @@ export function Header({
             </Link>
           ))}
         </nav>
-        <div className="clock-buttons">
+        <div className="account">
           {name && <span>{name}さんでログイン中</span>}
           <button onClick={name ? logout : login}>
             {name ? 'ログアウト' : 'ログイン'}
