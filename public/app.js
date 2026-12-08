@@ -8,6 +8,7 @@ const avatars = ['blue', 'pink', 'green', 'yellow', 'purple', 'gray'];
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
 const yen = amount => `¥${amount.toLocaleString('ja-JP')}`;
 let records = [];
+let boardView = 'all';
 let filter = 'all';
 let tagFilter = '';
 let busy = false;
@@ -239,22 +240,90 @@ function renderTagControls(availableTags) {
   }));
 }
 
+function achievedPeriodStart(record) {
+  const key = record.goalAchievedAt;
+  if (record.cadence !== 'weekly') return Date.parse(record.cadence === 'monthly' ? `${key}-01` : key);
+  const [year, week] = key.split('-W');
+  const januaryFourth = new Date(`${year}-01-04T00:00:00Z`);
+  return januaryFourth.setUTCDate(4 - (januaryFourth.getUTCDay() + 6) % 7 + (Number(week) - 1) * 7);
+}
+
+function galleryCard(record) {
+  const card = cardFor(record);
+  const goal = record.goal.type === 'streak' ? `連続${record.goal.value}${modes[record.cadence].unit}` : `累計${record.goal.value}回`;
+  card.querySelector('.goal-state').textContent = `${goal}を達成 · ${record.goalAchievedAt}`;
+  return card;
+}
+
+function syncAuthors() {
+  const picker = select('#my-author');
+  const previous = picker.value;
+  const authors = new Set(records.map(record => record.author));
+  picker.replaceChildren(...Array.from(authors, author => new Option(author, author)));
+  if (authors.has(previous)) picker.value = previous;
+  picker.disabled = authors.size === 0;
+}
+
+function renderMySummary(mine) {
+  const longest = mine.reduce((best, record) => !best || record.longestStreak > best.longestStreak ? record : best, null);
+  const tiles = [
+    ['宣言数', `${mine.length}件`],
+    ['継続中', `${mine.filter(record => record.streak > 0).length}件`],
+    ['ゴール達成', `${mine.filter(record => record.goalAchieved).length}件`],
+    ['受け取り済みの応援', yen(mine.reduce((sum, record) => sum + (record.rewardState === 'received' ? record.pledgeTotal : 0), 0))],
+    ['達成時に届く応援', yen(mine.reduce((sum, record) => sum + (record.goalAchieved ? 0 : record.pledgeTotal), 0))],
+    ['最長ストリーク', longest ? `${longest.longestStreak}${modes[longest.cadence].unit}` : '—']
+  ];
+  select('#my-summary').replaceChildren(...tiles.map(([label, value]) => {
+    const tile = document.createElement('div');
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    tile.append(term, description);
+    return tile;
+  }));
+}
+
 function render() {
+  for (const button of document.querySelectorAll('[data-view]')) {
+    const active = button.dataset.view === boardView;
+    button.setAttribute('aria-pressed', String(active));
+    if (active) select('#board-title').textContent = button.textContent;
+  }
+  select('.toolbar').hidden = boardView !== 'all';
+  select('#my-board').hidden = boardView !== 'mine';
+  if (boardView === 'gallery') {
+    const achieved = records.filter(record => record.goalAchieved).sort((first, second) => achievedPeriodStart(second) - achievedPeriodStart(first));
+    renderCards(achieved, 'まだゴールを達成した宣言はありません。', galleryCard);
+    return;
+  }
+  if (boardView === 'mine') {
+    const author = select('#my-author').value;
+    const mine = records.filter(record => record.author === author);
+    renderMySummary(mine);
+    renderCards(mine, 'この宣言者の宣言はまだありません。');
+    return;
+  }
   const order = select('#sort').value;
   const keyword = select('#keyword').value.trim().toLowerCase();
   const visible = records.filter(record => (filter === 'all' || record.cadence === filter)
     && (!tagFilter || record.tags.includes(tagFilter))
     && (!keyword || [record.text, record.author, record.witness, ...record.tags].some(value => value?.toLowerCase().includes(keyword))));
   visible.sort((first, second) => order === 'new' ? second.createdAt.localeCompare(first.createdAt) : second[order] - first[order]);
-  select('#count').textContent = `${visible.length}件の宣言`;
   for (const button of document.querySelectorAll('[data-filter]')) button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
   for (const button of document.querySelectorAll('[data-tag]')) button.setAttribute('aria-pressed', String(button.dataset.tag === tagFilter));
+  renderCards(visible, filter !== 'all' || tagFilter || keyword ? '検索条件に合う宣言がありません。' : 'まだ宣言がありません。最初の「やります」を宣言してみましょう。');
+}
+
+function renderCards(visible, emptyMessage, makeCard = cardFor) {
+  select('#count').textContent = `${visible.length}件の宣言`;
   const board = select('#board');
-  board.replaceChildren(...visible.map(cardFor));
+  board.replaceChildren(...visible.map(makeCard));
   if (!visible.length) {
     const empty = document.createElement('p');
     empty.className = 'empty';
-    empty.textContent = filter !== 'all' || tagFilter || keyword ? '検索条件に合う宣言がありません。' : 'まだ宣言がありません。最初の「やります」を宣言してみましょう。';
+    empty.textContent = emptyMessage;
     board.append(empty);
   }
 }
@@ -306,6 +375,7 @@ function renderActivity(entries) {
 async function load() {
   const [data, stats, feed] = await Promise.all([api('declarations'), api('stats'), api('activity')]);
   records = data.declarations;
+  syncAuthors();
   renderTagControls(data.availableTags);
   select('#today').dateTime = data.now;
   select('#today').textContent = data.now.replaceAll('-', '.');
@@ -357,6 +427,8 @@ select('#compose').addEventListener('submit', event => {
   });
 });
 for (const button of document.querySelectorAll('[data-filter]')) button.addEventListener('click', () => { filter = button.dataset.filter; render(); });
+for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => { boardView = button.dataset.view; render(); });
+select('#my-author').addEventListener('change', render);
 select('#sort').addEventListener('change', render);
 select('#keyword').addEventListener('input', render);
 for (const button of document.querySelectorAll('[data-days]')) button.addEventListener('click', () => mutate(async () => {

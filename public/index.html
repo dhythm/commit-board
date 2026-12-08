@@ -49,6 +49,13 @@
       </dl>
     </section>
     <section aria-labelledby="board-title"><div class="board-heading"><div class="section-title"><svg><use href="#grid"/></svg><h2 id="board-title">みんなの宣言</h2></div><span id="count" aria-live="polite"></span></div>
+      <div class="filters board-views" role="group" aria-label="ボードの表示切り替え">
+        <button data-view="all" aria-pressed="true">みんなの宣言</button><button data-view="gallery" aria-pressed="false">達成ギャラリー</button><button data-view="mine" aria-pressed="false">マイボード</button>
+      </div>
+      <div id="my-board" class="panel" hidden>
+        <label>自分として見る宣言者（モック）<select id="my-author"></select></label>
+        <dl id="my-summary" class="stats overview-tiles"></dl>
+      </div>
       <div class="toolbar"><div class="filters" role="group" aria-label="頻度で絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="daily" aria-pressed="false">毎日</button><button data-filter="weekly" aria-pressed="false">毎週</button><button data-filter="monthly" aria-pressed="false">毎月</button></div>
       <input id="keyword" type="search" aria-label="キーワード検索" placeholder="宣言文・名前・証人名・タグで検索">
       <select id="sort" aria-label="並び替え"><option value="streak">ストリーク順</option><option value="total">累計順</option><option value="cheers">応援順</option><option value="pledgeTotal">応援総額順</option><option value="new">新着順</option></select>
