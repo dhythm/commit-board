@@ -344,11 +344,13 @@ function Actions({ record, act, detail }: ActionProps) {
 export function Card({
   record,
   gallery,
+  detailLinkId = `detail-${record.id}`,
   act,
   stamped,
 }: ActionProps &
   Stamp & {
     gallery: boolean;
+    detailLinkId?: string;
   }) {
   const mode = modes[record.cadence];
   const router = useRouter();
@@ -375,7 +377,7 @@ export function Card({
         <span className="since">{monthDay(record.createdAt)}から</span>
       </div>
       <h3>
-        <Link href={href} className="detail-trigger" id={`detail-${record.id}`}>
+        <Link href={href} className="detail-trigger" id={detailLinkId}>
           {record.text}
         </Link>
       </h3>

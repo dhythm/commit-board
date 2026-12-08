@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useBoard } from './board-context';
 import { BoardList } from './board-list';
+import { Card } from './declaration';
 import { modes } from './board-format';
 import { Intro, Compose } from './board-sections';
 import type { Cadence, Tag, CreateDeclarationInput } from '../lib/types';
@@ -16,7 +17,7 @@ const orders = {
 };
 
 export default function Page() {
-  const { board, create, openLogin, resetVersion } = useBoard();
+  const { board, act, stampOf, create, openLogin, resetVersion } = useBoard();
   const router = useRouter();
   const [filter, setFilter] = useState('all');
   const [keyword, setKeyword] = useState('');
@@ -54,6 +55,28 @@ export default function Page() {
   const publicRecords = records.filter(
     (record) => record.visibility === 'public',
   );
+  const nearGoal = publicRecords
+    .filter((record) => !record.goalAchieved)
+    .map((record) => ({
+      record,
+      remaining: record.goal.value - record.goalProgress,
+      progressRatio: record.goalProgress / record.goal.value,
+    }))
+    .filter(
+      ({ record, remaining, progressRatio }) =>
+        remaining <= 3 ||
+        progressRatio >= 0.8 ||
+        (record.deadline !== null &&
+          record.daysLeft !== null &&
+          record.daysLeft >= 0 &&
+          record.daysLeft <= 3),
+    )
+    .sort(
+      (first, second) =>
+        second.progressRatio - first.progressRatio ||
+        first.remaining - second.remaining,
+    )
+    .slice(0, 6);
   const usedTags = new Set(publicRecords.flatMap((record) => record.tags));
   if (board && tagFilter && !usedTags.has(tagFilter)) setTagFilter('');
   const query = keyword.trim().toLowerCase();
@@ -87,6 +110,26 @@ export default function Page() {
           create={submit}
         />
       </div>
+      {nearGoal.length > 0 && (
+        <section className="near-goal" aria-labelledby="near-goal-title">
+          <div className="board-heading">
+            <h2 id="near-goal-title">あと少しで達成</h2>
+            <span className="board-count">{nearGoal.length}件の宣言</span>
+          </div>
+          <div className="near-goal-cards">
+            {nearGoal.map(({ record }) => (
+              <Card
+                key={record.id}
+                record={record}
+                gallery={false}
+                detailLinkId={`featured-detail-${record.id}`}
+                act={act}
+                stamped={stampOf(record.id)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
       <BoardList title="みんなの宣言" visible={visible} empty={empty}>
         <div className="toolbar">
           <div
