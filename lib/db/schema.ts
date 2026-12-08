@@ -4,6 +4,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   unique,
@@ -80,6 +81,16 @@ const declarationId = () =>
     .notNull()
     .references(() => declarations.id, { onDelete: 'cascade' });
 
+export const watches = pgTable(
+  'watches',
+  {
+    userId: userRef(),
+    declarationId: declarationId(),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.declarationId] })],
+);
+
 export const checkins = pgTable(
   'checkins',
   {
@@ -154,6 +165,11 @@ export const createTables = `
     visibility text NOT NULL DEFAULT 'public',
     cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, cheers integer NOT NULL,
     tags jsonb NOT NULL, witness text, witness_cheers integer NOT NULL, goal_type text NOT NULL, goal_value integer NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS watches (
+    user_id text NOT NULL REFERENCES "user" ON DELETE CASCADE,
+    declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
+    created_at text NOT NULL, PRIMARY KEY (user_id, declaration_id)
   );
   CREATE TABLE IF NOT EXISTS checkins (
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE, period_key text NOT NULL

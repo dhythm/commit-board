@@ -9,12 +9,14 @@ export function BoardList({
   empty,
   gallery = false,
   children,
+  afterList,
 }: {
   title: string;
   visible: DeclarationSummary[];
   empty: string;
   gallery?: boolean;
   children?: React.ReactNode;
+  afterList?: React.ReactNode;
 }) {
   const { board, failed, busy, act, stampOf } = useBoard();
   if (!board)
@@ -44,6 +46,7 @@ export function BoardList({
               ))
             : empty && <p className="empty">{empty}</p>}
         </div>
+        {afterList}
       </section>
       <aside className="side">
         <Overview stats={board?.stats} />

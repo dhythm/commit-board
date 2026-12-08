@@ -23,7 +23,7 @@ export type Act = (
     | [action: 'visibility', data: { visibility: Visibility }, message?: string]
     | [action: 'witness', data: WitnessInput, message?: string]
     | [
-        action: 'cheer' | 'checkin' | 'witness-cheer',
+        action: 'cheer' | 'checkin' | 'witness-cheer' | 'watch',
         data: Record<string, never>,
         message?: string,
       ]
@@ -484,6 +484,22 @@ export function DetailView({
       <Chips record={record} />
       <History record={record} detail stamped={stamped} />
       <Actions record={record} act={act} detail />
+      <section aria-labelledby="watch-title">
+        <h3 id="watch-title">宣言ウォッチ</h3>
+        <div className="detail-meta">
+          <span aria-live="polite">{record.watcherCount}人がウォッチ中</span>
+          {userId && userId !== record.userId && (
+            <button
+              className="seal-button"
+              aria-pressed={record.watching}
+              onClick={() => act(id, 'watch', {})}
+            >
+              {record.watching ? 'ウォッチ中' : 'ウォッチする'}
+            </button>
+          )}
+          {!userId && <span>ログインすると、この宣言をウォッチできます。</span>}
+        </div>
+      </section>
       <section className="reports" aria-labelledby="reports-title">
         <h3 id="reports-title">中間報告</h3>
         {userId && userId === record.userId && <ReportForm id={id} act={act} />}

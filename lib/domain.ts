@@ -41,11 +41,13 @@ function periodKey(date: Date, cadence: Cadence) {
   return `${year}-W${String(week).padStart(2, '0')}`;
 }
 
+type DescribedDetail = Omit<DeclarationDetail, 'watching' | 'watcherCount'>;
+
 export function describe(
   record: DeclarationRecord,
   now: string,
   includeFullHistory: true,
-): DeclarationDetail;
+): DescribedDetail;
 export function describe(
   record: DeclarationRecord,
   now: string,
@@ -54,7 +56,7 @@ export function describe(
   record: DeclarationRecord,
   now: string,
   includeFullHistory = false,
-): DeclarationSummary | DeclarationDetail {
+): DeclarationSummary | DescribedDetail {
   const { pledges, reports, goal, ...summary } = record;
   const { cadence, target } = summary;
   const start = periodStart(record.createdAt, cadence);

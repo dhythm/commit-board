@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, getTableColumns, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
-import { readRecords, insertRecord, seedDatabase } from './db/records';
+import {
+  readActivity,
+  readRecords,
+  insertRecord,
+  seedDatabase,
+} from './db/records';
 import {
   activity,
   checkins,
@@ -13,11 +18,11 @@ import {
   reports,
   reportComments,
   users,
+  watches,
 } from './db/schema';
 import { activityEntry, dayMs, describe, periodStart } from './domain';
 import {
   TAGS,
-  type ActivityEntry,
   type Badge,
   type CreateDeclarationInput,
   type DeclarationList,
@@ -74,12 +79,76 @@ async function withRecord<Result>(
     return operation(db, record, timestamp.slice(0, 10), timestamp);
   });
 }
+function canView(record: DeclarationRecord, viewerUserId?: string) {
+  return record.visibility !== 'private' || record.userId === viewerUserId;
+}
 export async function getDeclaration(id: string, viewerUserId?: string) {
-  return withRecord(id, (db, record, now) =>
-    record.visibility === 'private' &&
-    (!viewerUserId || record.userId !== viewerUserId)
-      ? null
-      : describe(record, now, true),
+  return withRecord(id, async (db, record, now) => {
+    if (!canView(record, viewerUserId)) return null;
+    const declarationWatch = eq(watches.declarationId, id);
+    const watcherCount = await db.$count(watches, declarationWatch);
+    const watching = Boolean(
+      viewerUserId &&
+      watcherCount &&
+      (await db.$count(
+        watches,
+        and(declarationWatch, eq(watches.userId, viewerUserId)),
+      )),
+    );
+    return { ...describe(record, now, true), watching, watcherCount };
+  });
+}
+export async function toggleWatch(id: string, user: Pick<SessionUser, 'id'>) {
+  return withRecord(id, async (db, record, _now, createdAt) => {
+    if (!canView(record, user.id)) return null;
+    if (record.userId === user.id)
+      throw new InvalidInput('自分の宣言はウォッチできません');
+    const removed = await db
+      .delete(watches)
+      .where(and(eq(watches.declarationId, id), eq(watches.userId, user.id)))
+      .returning({ id: watches.declarationId });
+    if (removed.length) return { watching: false };
+    await db
+      .insert(watches)
+      .values({ declarationId: id, userId: user.id, createdAt });
+    return { watching: true };
+  });
+}
+function visibleWatches(db: PgliteDatabase, userId: string) {
+  return db
+    .select({ id: watches.declarationId })
+    .from(watches)
+    .innerJoin(declarations, eq(declarations.id, watches.declarationId))
+    .where(
+      and(eq(watches.userId, userId), ne(declarations.visibility, 'private')),
+    );
+}
+export async function listWatched(userId: string) {
+  return transaction(async (db) => {
+    const ordered = await visibleWatches(db, userId).orderBy(
+      desc(watches.createdAt),
+      watches.declarationId,
+    );
+    if (!ordered.length) return [];
+    const records = await readRecords(
+      db,
+      inArray(
+        declarations.id,
+        ordered.map(({ id }) => id),
+      ),
+    );
+    const byId = new Map(records.map((record) => [record.id, record]));
+    const now = await readClock(db);
+    return ordered.map(({ id }) => describe(byId.get(id)!, now));
+  });
+}
+export async function getWatchFeed(userId: string, limit = 30) {
+  return transaction((db) =>
+    readActivity(
+      db,
+      inArray(declarations.id, visibleWatches(db, userId)),
+      limit,
+    ),
   );
 }
 export async function listDeclarations(
@@ -139,45 +208,10 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
   });
 }
 export async function getActivity(limit: number | string = 30) {
-  const size = Math.trunc(Number(limit));
-  const count = Number.isNaN(size) ? 30 : Math.min(100, Math.max(1, size));
-  return transaction(async (db) => {
-    const now = await readClock(db);
-    const rows = await db
-      .select(getTableColumns(activity))
-      .from(activity)
-      .innerJoin(declarations, eq(activity.declarationId, declarations.id))
-      .where(isPublic)
-      .orderBy(desc(activity.seq))
-      .limit(count);
-    return {
-      now,
-      activity: rows.map(
-        ({
-          type,
-          completed,
-          body,
-          witness,
-          supporter,
-          amount,
-          ...entry
-        }): ActivityEntry => {
-          switch (type) {
-            case 'report':
-              return { ...entry, type, body: body! };
-            case 'checkin':
-              return { ...entry, type, completed: completed! };
-            case 'witness':
-              return { ...entry, type, witness: witness! };
-            case 'pledge':
-              return { ...entry, type, supporter: supporter!, amount: amount! };
-            default:
-              return { ...entry, type };
-          }
-        },
-      ),
-    };
-  });
+  return transaction(async (db) => ({
+    now: await readClock(db),
+    activity: await readActivity(db, isPublic, limit),
+  }));
 }
 export async function getStats() {
   const { now, records } = await transaction(async (db) => {

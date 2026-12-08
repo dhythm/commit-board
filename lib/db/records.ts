@@ -2,7 +2,11 @@ import { desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { seedData } from '../domain';
 import { seedUsers } from '../seed';
-import type { DeclarationRecord, ProgressReport } from '../types';
+import type {
+  ActivityEntry,
+  DeclarationRecord,
+  ProgressReport,
+} from '../types';
 import {
   activity,
   checkins,
@@ -66,7 +70,7 @@ export async function insertSeedUsers(db: PgliteDatabase) {
 
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE declarations, checkins, pledges, reports, report_comments, activity, meta, "user", session, account RESTART IDENTITY`,
+    sql`TRUNCATE declarations, watches, checkins, pledges, reports, report_comments, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
   await insertSeedUsers(db);
@@ -75,6 +79,46 @@ export async function seedDatabase(db: PgliteDatabase) {
   for (const record of records.reverse()) await insertRecord(db, record);
   await db.insert(activity).values(entries);
   return { now };
+}
+
+export async function readActivity(
+  db: PgliteDatabase,
+  condition: SQL,
+  limit: number | string,
+) {
+  const size = Math.trunc(Number(limit));
+  const count = Number.isNaN(size) ? 30 : Math.min(100, Math.max(1, size));
+  const rows = await db
+    .select(getTableColumns(activity))
+    .from(activity)
+    .innerJoin(declarations, eq(activity.declarationId, declarations.id))
+    .where(condition)
+    .orderBy(desc(activity.seq))
+    .limit(count);
+  return rows.map(
+    ({
+      type,
+      completed,
+      body,
+      witness,
+      supporter,
+      amount,
+      ...entry
+    }): ActivityEntry => {
+      switch (type) {
+        case 'report':
+          return { ...entry, type, body: body! };
+        case 'checkin':
+          return { ...entry, type, completed: completed! };
+        case 'witness':
+          return { ...entry, type, witness: witness! };
+        case 'pledge':
+          return { ...entry, type, supporter: supporter!, amount: amount! };
+        default:
+          return { ...entry, type };
+      }
+    },
+  );
 }
 
 export async function readRecords(db: PgliteDatabase, condition: SQL) {

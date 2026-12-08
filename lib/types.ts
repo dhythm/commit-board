@@ -107,6 +107,8 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  watching: boolean;
+  watcherCount: number;
   fullHistory: HistoryCell[];
   pledges: Pledge[];
   reports: ProgressReport[];

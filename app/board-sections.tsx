@@ -506,11 +506,21 @@ function activityMessage(entry: ActivityEntry) {
   }
 }
 
-export function Activity({ entries }: { entries?: ActivityEntry[] }) {
+export function Activity({
+  entries,
+  title = '最近の動き',
+  id = 'activity',
+  empty = 'まだ動きはありません。宣言やチェックインをすると、ここに並びます。',
+}: {
+  entries?: ActivityEntry[];
+  title?: string;
+  id?: string;
+  empty?: string;
+}) {
   return (
-    <section className="ledger activity" aria-labelledby="activity-title">
-      <h2 id="activity-title">最近の動き</h2>
-      <ol id="activity-list">
+    <section className="ledger activity" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <ol id={`${id}-list`}>
         {entries?.map((entry) => (
           <li key={entry.seq} data-type={entry.type}>
             <span>{activityMessage(entry)}</span>
@@ -520,8 +530,8 @@ export function Activity({ entries }: { entries?: ActivityEntry[] }) {
           </li>
         ))}
       </ol>
-      <p id="activity-empty" hidden={entries?.length !== 0}>
-        まだ動きはありません。宣言やチェックインをすると、ここに並びます。
+      <p id={`${id}-empty`} hidden={entries?.length !== 0}>
+        {empty}
       </p>
     </section>
   );

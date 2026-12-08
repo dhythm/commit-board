@@ -17,12 +17,15 @@ import {
   getDeclaration,
   getProfile,
   getStats,
+  getWatchFeed,
   InvalidInput,
   listDeclarations,
+  listWatched,
   resetAll,
   setVisibility,
   setWitness,
   TAGS,
+  toggleWatch,
 } from './store';
 import type { CreateDeclarationInput } from './types';
 
@@ -43,6 +46,67 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('宣言ウォッチ', () => {
+  const reader = { id: 'seed-user-2' };
+
+  it('宣言単位で登録・解除し、登録順の一覧と最新の動きを返す', async () => {
+    const limited = await create({ visibility: 'limited' });
+    const shared = await create();
+    await create();
+    expect(await toggleWatch(shared.id, reader)).toEqual({ watching: true });
+    await advanceClock(1);
+    await toggleWatch(limited.id, reader);
+    await addReport(limited.id, owner, { body: '途中経過' });
+    expect((await listWatched(reader.id)).map((record) => record.id)).toEqual([
+      limited.id,
+      shared.id,
+    ]);
+    expect(await getWatchFeed(reader.id, 2)).toMatchObject([
+      { declarationId: limited.id, type: 'report', body: '途中経過' },
+      { declarationId: shared.id, type: 'created' },
+    ]);
+    expect(await getDeclaration(limited.id, reader.id)).toMatchObject({
+      watching: true,
+      watcherCount: 1,
+    });
+    expect(await getDeclaration(limited.id)).toMatchObject({
+      watching: false,
+      watcherCount: 1,
+    });
+    expect(await listWatched(owner.id)).toEqual([]);
+    expect(await getWatchFeed(owner.id)).toEqual([]);
+    expect(await toggleWatch(shared.id, reader)).toEqual({ watching: false });
+    expect(await getDeclaration(shared.id, reader.id)).toMatchObject({
+      watching: false,
+      watcherCount: 0,
+    });
+    expect((await listWatched(reader.id)).map((record) => record.id)).toEqual([
+      limited.id,
+    ]);
+    expect(
+      (await getWatchFeed(reader.id)).map((entry) => entry.declarationId),
+    ).toEqual([limited.id, limited.id]);
+  });
+
+  it('自分の宣言は拒否し、非公開化された宣言は取得・操作できない', async () => {
+    const { id } = await create();
+    await expect(toggleWatch(id, owner)).rejects.toThrow(
+      '自分の宣言はウォッチできません',
+    );
+    await toggleWatch(id, reader);
+    await setVisibility(id, { visibility: 'private' });
+    expect(await toggleWatch(id, reader)).toBeNull();
+    expect(await getDeclaration(id, reader.id)).toBeNull();
+    expect(await listWatched(reader.id)).toEqual([]);
+    expect(await getWatchFeed(reader.id)).toEqual([]);
+    expect(await toggleWatch(id, { id: 'seed-user-3' })).toBeNull();
+    expect(await getDeclaration(id, owner.id)).toMatchObject({
+      watching: false,
+      watcherCount: 1,
+    });
+  });
+});
 
 describe('中間報告', () => {
   const reader = { id: 'seed-user-2', name: 'サクラ' };
@@ -255,7 +319,7 @@ describe('宣言の公開範囲', () => {
     await (
       await getDb()
     ).$client.exec(
-      'ALTER TABLE declarations DROP COLUMN user_id; DROP TABLE session, account, "user"',
+      'ALTER TABLE declarations DROP COLUMN user_id; DROP TABLE watches, session, account, "user"',
     );
     await closeDb();
     expect(await listMockUsers()).toHaveLength(10);
