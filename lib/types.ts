@@ -82,7 +82,21 @@ export interface UnansweredQuestion extends DeclarationQuestion {
   declarationId: string;
   declarationText: string;
 }
+export const pauseLimits = { duration: 14, count: 2, days: 30 } as const;
+export type PauseStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export interface PauseRecord {
+  id: number;
+  from: string;
+  to: string;
+  reason: string;
+  status: PauseStatus;
+  requestedAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+}
 export interface DeclarationRecord {
+  pauses: PauseRecord[];
+  hadWitnessAtCreation: boolean;
   teamId: string | null;
   teamName: string | null;
   predecessorId: string | null;
@@ -125,8 +139,11 @@ export interface Badge {
 }
 export interface DeclarationSummary extends Omit<
   DeclarationRecord,
-  'pledges' | 'reports' | 'questions' | 'reservedMessages'
+  'pledges' | 'reports' | 'questions' | 'reservedMessages' | 'pauses'
 > {
+  pauseState: 'none' | 'pending' | 'active';
+  approvedPauseCount: number;
+  approvedPauseDays: number;
   reservedCount: number;
   goalProgress: number;
   goalAchieved: boolean;
@@ -151,6 +168,7 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  pauses: PauseRecord[];
   relayLegs: {
     id: string;
     text: string;
@@ -198,6 +216,8 @@ export interface DeclarationList {
   declarations: DeclarationSummary[];
 }
 export type ActivityEvent =
+  | { type: 'pause-requested' }
+  | { type: 'pause-decided'; approved: boolean }
   | { type: 'relay'; fromName: string; sourceText: string }
   | { type: 'sequel'; predecessorText: string }
   | { type: 'created' | 'goal' }

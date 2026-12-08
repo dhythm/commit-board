@@ -629,6 +629,10 @@ function activityMessage(entry: ActivityEntry) {
       return `${entry.supporter}さんが『${text}』に予約応援を預けました（達成時に公開されます）`;
     case 'approved':
       return `証人の${entry.witness}さんが『${text}』の達成を検収しました`;
+    case 'pause-requested':
+      return `${author}さんが『${text}』の休止を申請しました`;
+    case 'pause-decided':
+      return `『${text}』の休止が${entry.approved ? '承認' : '却下'}されました`;
     case 'pledge':
       return `${entry.supporter}さんが${author}さんの『${text}』に ${yen(entry.amount)} の応援を約束しました${entry.comment ? `：${entry.comment}` : ''}`;
     case 'witness':

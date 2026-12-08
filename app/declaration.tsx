@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { modes, visibilityLabels, yen } from './board-format';
+import { pauseLimits } from '../lib/types';
 
 import type {
   Cadence,
@@ -20,6 +21,12 @@ type PostAction =
 export type Act = (
   id: string,
   ...args:
+    | [
+        action: 'pause-request',
+        data: { from: string; to: string; reason: string },
+      ]
+    | [action: 'pause-decide', data: { pauseId: number; approve: boolean }]
+    | [action: 'pause-end' | 'pause-cancel', data: { pauseId: number }]
     | [action: 'pledge', data: PledgeInput, message?: string]
     | [
         action: 'pledge-goal',
@@ -134,6 +141,11 @@ function Chips({ record, detail }: RecordProps & { detail?: boolean }) {
           </Link>
         )}
         <DeadlineChip record={record} detail={detail} />
+        {record.pauseState !== 'none' && (
+          <span>
+            {record.pauseState === 'active' ? '休止中' : '休止の承認待ち'}
+          </span>
+        )}
         {record.goalAchieved && !record.verified && <span>検収待ち</span>}
         {record.visibility !== 'public' && (
           <span>{visibilityLabels[record.visibility]}</span>
@@ -353,18 +365,20 @@ function Actions({ record, act, detail }: ActionProps) {
         </button>
         <button
           className="checkin"
-          disabled={done}
+          disabled={done || record.pauseState === 'active'}
           onClick={(event) => click(event, 'checkin', 'チェックインしました。')}
         >
           <span className="checkin-mark" aria-hidden="true">
             {done ? '済' : ''}
           </span>
           <span>
-            {done
-              ? '済み'
-              : count
-                ? `あと${target - count}回`
-                : modes[record.cadence].button}
+            {record.pauseState === 'active'
+              ? '休止中'
+              : done
+                ? '済み'
+                : count
+                  ? `あと${target - count}回`
+                  : modes[record.cadence].button}
           </span>
         </button>
       </span>
@@ -575,6 +589,159 @@ export function RelayLineage({
         >
           リレーをつなぐ
         </Link>
+      )}
+    </section>
+  );
+}
+
+function PausePanel({
+  record,
+  act,
+  today,
+  userId,
+}: {
+  record: DeclarationDetail;
+  act: Act;
+  today?: string;
+  userId?: string | null;
+}) {
+  const owner = Boolean(userId && userId === record.userId);
+  const eligible = Boolean(record.witness && record.hadWitnessAtCreation);
+  const remaining = pauseLimits.count - record.approvedPauseCount;
+  const days = pauseLimits.days - record.approvedPauseDays;
+  const pending = record.pauses.some((pause) => pause.status === 'pending');
+  const labels = {
+    pending: '承認待ち',
+    approved: '承認済み',
+    rejected: '却下',
+    cancelled: '取り消し',
+  };
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    if (
+      await act(record.id, 'pause-request', {
+        from: String(data.get('from')),
+        to: String(data.get('to')),
+        reason: String(data.get('reason')),
+      })
+    )
+      form.reset();
+  }
+  return (
+    <section className="witness-panel pause-panel">
+      <h3>休止</h3>
+      <p>
+        休止はあと{remaining}回・合計あと{days}日まで
+      </p>
+      <p>
+        1回につき最長{pauseLimits.duration}
+        日。証人が承認した期間はチェックインできません。期間に全日が含まれる周期だけ、実績に数えず連続記録を維持します。
+      </p>
+      {!eligible ? (
+        <p>証人がいない宣言は休止できません（宣言作成時の証人が必要です）。</p>
+      ) : (
+        owner &&
+        !pending &&
+        remaining > 0 &&
+        days > 0 && (
+          <form className="pause-request" onSubmit={submit}>
+            <label>
+              開始日
+              <input
+                name="from"
+                type="date"
+                min={today}
+                defaultValue={today}
+                required
+              />
+            </label>
+            <label>
+              終了日
+              <input
+                name="to"
+                type="date"
+                min={today}
+                defaultValue={today}
+                required
+              />
+            </label>
+            <label>
+              休止理由（公開・10〜200文字）
+              <textarea name="reason" minLength={10} maxLength={200} required />
+            </label>
+            <button type="submit">休止を申請する</button>
+          </form>
+        )
+      )}
+      <h4>休止の履歴</h4>
+      {record.pauses.length === 0 ? (
+        <p>休止の申請はまだありません。</p>
+      ) : (
+        <ul>
+          {record.pauses.map((pause) => {
+            const active =
+              pause.status === 'approved' &&
+              today &&
+              pause.from <= today &&
+              today <= pause.to;
+            const pauseId = pause.id;
+            return (
+              <li key={pause.id}>
+                <strong>{active ? '休止中' : labels[pause.status]}</strong>　
+                {pause.from} 〜 {pause.to}
+                <p>{pause.reason}</p>
+                {active && owner && (
+                  <button
+                    onClick={() => act(record.id, 'pause-end', { pauseId })}
+                  >
+                    休止を終える
+                  </button>
+                )}
+                {pause.status === 'pending' &&
+                  (owner ? (
+                    <button
+                      onClick={() =>
+                        act(record.id, 'pause-cancel', { pauseId })
+                      }
+                    >
+                      申請を取り消す
+                    </button>
+                  ) : (
+                    userId && (
+                      <>
+                        <button
+                          disabled={!eligible || !today || pause.from < today}
+                          onClick={() =>
+                            act(record.id, 'pause-decide', {
+                              pauseId,
+                              approve: true,
+                            })
+                          }
+                        >
+                          証人として承認する
+                        </button>
+                        <button
+                          onClick={() =>
+                            act(record.id, 'pause-decide', {
+                              pauseId,
+                              approve: false,
+                            })
+                          }
+                        >
+                          却下する
+                        </button>
+                      </>
+                    )
+                  ))}
+                {pause.status === 'pending' && today && pause.from < today && (
+                  <p>開始日を過ぎたため承認できません。</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
@@ -872,6 +1039,7 @@ export function DetailView({
           ))
         )}
       </section>
+      <PausePanel record={record} today={today} userId={userId} act={act} />
       <section className="witness-panel visibility-panel">
         <h3>公開範囲</h3>
         <label className="field">

@@ -34,6 +34,10 @@ import {
   listWatched,
   publishDraft,
   reserveMessage,
+  requestPause,
+  decidePause,
+  cancelPause,
+  endPause,
   resetAll,
   setDeadline,
   setPledgeGoal,
@@ -61,6 +65,141 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('休止', () => {
+  const other = { id: 'seed-user-2', name: '証人役' };
+  const input = {
+    from: '2021-01-01',
+    to: '2021-01-14',
+    reason: '旅行のため道具が使えません',
+  };
+  const witnessed = () => create({ witness: '証人' });
+  async function request(id: string, dates = input) {
+    const result = await requestPause(id, owner, dates);
+    return result!.pauses[0].id;
+  }
+
+  it('作成時の証人・本人・理由・実在する未来または今日の1〜14日間を要求する', async () => {
+    const plain = await create();
+    await expect(request(plain.id)).rejects.toThrow(
+      '証人がいない宣言は休止できません',
+    );
+    await setWitness(plain.id, { witness: '後から登録' });
+    await expect(request(plain.id)).rejects.toThrow(InvalidInput);
+    const { id } = await witnessed();
+    await expect(requestPause(id, other, input)).rejects.toThrow(InvalidInput);
+    for (const change of [
+      { reason: '　短い　' },
+      { reason: '字'.repeat(201) },
+      { to: '2021-01-15' },
+      { from: '2020-12-31' },
+      { from: '2021-01-15' },
+      { from: '2021-02-30' },
+    ]) {
+      await expect(
+        requestPause(id, owner, { ...input, ...change }),
+      ).rejects.toThrow(InvalidInput);
+    }
+    await request(id);
+    await expect(request(id)).rejects.toThrow('承認待ち');
+  });
+
+  it('承認まではチェックインでき、承認中は実績と両取りできず、開始日の終了は消費ゼロ', async () => {
+    const { id } = await witnessed();
+    const pauseId = await request(id);
+    await addCheckin(id);
+    await expect(
+      decidePause(id, owner, { pauseId, approve: true }),
+    ).rejects.toThrow(InvalidInput);
+    await expect(cancelPause(id, other, { pauseId })).rejects.toThrow(
+      InvalidInput,
+    );
+    await decidePause(id, other, { pauseId, approve: true });
+    expect(await getDeclaration(id)).toMatchObject({
+      pauseState: 'active',
+      total: 0,
+      approvedPauseDays: 14,
+      pauses: [
+        { decidedBy: other.name, decidedAt: '2021-01-01T12:34:56.000Z' },
+      ],
+    });
+    await expect(addCheckin(id)).rejects.toThrow(
+      '休止中はチェックインできません',
+    );
+    await expect(endPause(id, other, { pauseId })).rejects.toThrow(
+      InvalidInput,
+    );
+    await expect(cancelPause(id, owner, { pauseId })).rejects.toThrow(
+      InvalidInput,
+    );
+    await endPause(id, owner, { pauseId });
+    expect(await getDeclaration(id)).toMatchObject({
+      pauseState: 'none',
+      approvedPauseCount: 0,
+      approvedPauseDays: 0,
+      total: 1,
+      pauses: [{ status: 'cancelled' }],
+    });
+  });
+
+  it('却下・取り消しは枠を消費せず、途中終了は昨日までを数え、承認2回で打ち止め', async () => {
+    const { id } = await witnessed();
+    const first = await request(id);
+    await decidePause(id, other, { pauseId: first, approve: false });
+    await expect(
+      decidePause(id, other, { pauseId: first, approve: true }),
+    ).rejects.toThrow(InvalidInput);
+    await cancelPause(id, owner, { pauseId: await request(id) });
+    const pauseId = await request(id);
+    await decidePause(id, other, { pauseId, approve: true });
+    await advanceClock(3);
+    await endPause(id, owner, { pauseId });
+    expect(await getDeclaration(id)).toMatchObject({
+      approvedPauseDays: 3,
+      approvedPauseCount: 1,
+      pauses: [
+        { to: '2021-01-03', status: 'approved' },
+        { status: 'cancelled' },
+        { status: 'rejected' },
+      ],
+    });
+    await addCheckin(id);
+    const later = { ...input, from: '2021-01-05', to: '2021-01-18' };
+    await decidePause(id, other, {
+      pauseId: await request(id, later),
+      approve: true,
+    });
+    await expect(request(id, later)).rejects.toThrow('累計2回');
+    expect(await getDeclaration(id)).toMatchObject({
+      approvedPauseDays: 17,
+      pauseState: 'none',
+    });
+    const feed = (await getActivity()).activity.filter(
+      (entry) => entry.declarationId === id,
+    );
+    expect(feed).toContainEqual(
+      expect.objectContaining({ type: 'pause-decided', approved: false }),
+    );
+    expect(feed).toContainEqual(
+      expect.objectContaining({ type: 'pause-decided', approved: true }),
+    );
+    expect(JSON.stringify(feed)).not.toContain(input.reason);
+  });
+
+  it('開始日を過ぎた承認で過去の未達を免除できない', async () => {
+    const { id } = await witnessed();
+    await addCheckin(id);
+    const pauseId = await request(id, { ...input, from: '2021-01-02' });
+    await advanceClock(2);
+    expect(await getDeclaration(id)).toMatchObject({
+      pauseState: 'pending',
+      streak: 0,
+    });
+    await expect(
+      decidePause(id, other, { pauseId, approve: true }),
+    ).rejects.toThrow('開始日を過ぎた');
+  });
+});
 
 describe('チーム宣言', () => {
   const other = { id: 'seed-user-2', name: '別のメンバー' };

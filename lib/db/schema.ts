@@ -13,6 +13,7 @@ import type {
   ActivityEvent,
   Cadence,
   GoalType,
+  PauseStatus,
   Provider,
   Tag,
   Visibility,
@@ -100,6 +101,7 @@ export const declarations = pgTable('declarations', {
   cheers: integer().notNull(),
   tags: jsonb().$type<Tag[]>().notNull(),
   witness: text(),
+  hadWitnessAtCreation: boolean('had_witness_at_creation').notNull(),
   witnessCheers: integer('witness_cheers').notNull(),
   goalType: text('goal_type').$type<GoalType>().notNull(),
   goalValue: integer('goal_value').notNull(),
@@ -154,6 +156,18 @@ export const reports = pgTable('reports', {
   at: text().notNull(),
 });
 
+export const pauses = pgTable('pauses', {
+  id: serial().primaryKey(),
+  declarationId: declarationId(),
+  from: text('from_date').notNull(),
+  to: text('to_date').notNull(),
+  reason: text().notNull(),
+  status: text().$type<PauseStatus>().notNull(),
+  requestedAt: text('requested_at').notNull(),
+  decidedAt: text('decided_at'),
+  decidedBy: text('decided_by'),
+});
+
 export const reportComments = pgTable('report_comments', {
   id: serial().primaryKey(),
   reportId: integer('report_id')
@@ -178,6 +192,7 @@ export const questions = pgTable('questions', {
 });
 
 export const activity = pgTable('activity', {
+  approved: boolean(),
   seq: serial().primaryKey(),
   at: text().notNull(),
   type: text().$type<ActivityEvent['type']>().notNull(),
@@ -227,7 +242,7 @@ export const createTables = `
     draft boolean NOT NULL DEFAULT false,
     cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, deadline text, pledge_goal integer, cheers integer NOT NULL,
     requires_approval boolean NOT NULL DEFAULT false, approved_at text,
-    tags jsonb NOT NULL, witness text, witness_cheers integer NOT NULL, goal_type text NOT NULL, goal_value integer NOT NULL
+    tags jsonb NOT NULL, witness text, had_witness_at_creation boolean NOT NULL, witness_cheers integer NOT NULL, goal_type text NOT NULL, goal_value integer NOT NULL
   );
   CREATE TABLE IF NOT EXISTS watches (
     user_id text NOT NULL REFERENCES "user" ON DELETE CASCADE,
@@ -246,6 +261,12 @@ export const createTables = `
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
     supporter text NOT NULL, body text NOT NULL, at text NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS pauses (
+    id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
+    from_date text NOT NULL, to_date text NOT NULL, reason text NOT NULL,
+    status text NOT NULL CHECK (status IN ('pending','approved','rejected','cancelled')),
+    requested_at text NOT NULL, decided_at text, decided_by text
+  );
   CREATE TABLE IF NOT EXISTS reports (
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
     body text NOT NULL, at text NOT NULL
@@ -261,7 +282,7 @@ export const createTables = `
   );
   CREATE TABLE IF NOT EXISTS activity (
     seq serial PRIMARY KEY, at text NOT NULL, type text NOT NULL, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
-    author text NOT NULL, text text NOT NULL, completed boolean, witness text, supporter text, amount integer, body text
+    author text NOT NULL, text text NOT NULL, completed boolean, approved boolean, witness text, supporter text, amount integer, body text
   );
   CREATE TABLE IF NOT EXISTS meta (key text PRIMARY KEY, value text NOT NULL);
 `;

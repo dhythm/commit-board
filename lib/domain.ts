@@ -8,9 +8,29 @@ import type {
   DeclarationRecord,
   DeclarationSummary,
   HistoryCell,
+  PauseRecord,
 } from './types';
 
 export const dayMs = 86400000;
+
+export function pauseDays(from: string, to: string) {
+  return (Date.parse(to) - Date.parse(from)) / dayMs + 1;
+}
+
+function exemptPeriodKeys(cadence: Cadence, approved: PauseRecord[]) {
+  const keys = new Set<string>();
+  for (const { from, to } of approved) {
+    const first = new Date(from);
+    const end = Date.parse(to) + dayMs;
+    for (let start = periodStart(first, cadence); start.getTime() < end;) {
+      const next = periodStart(start, cadence, 1);
+      if (start >= first && next.getTime() <= end)
+        keys.add(periodKey(start, cadence));
+      start = next;
+    }
+  }
+  return keys;
+}
 
 const limits = { daily: 105, weekly: 16, monthly: 12 };
 const milestones: Record<Cadence, [number[], string]> = {
@@ -66,13 +86,22 @@ export function describe(
   now: string,
   includeFullHistory = false,
 ): DeclarationSummary | DescribedDetail {
-  const { pledges, reports, questions, reservedMessages, goal, ...summary } =
-    record;
+  const {
+    pledges,
+    reports,
+    questions,
+    reservedMessages,
+    goal,
+    pauses,
+    ...summary
+  } = record;
   const { cadence, target } = summary;
+  const approved = pauses.filter((pause) => pause.status === 'approved');
+  const exempt = exemptPeriodKeys(cadence, approved);
   const start = periodStart(record.createdAt, cadence);
   const counts = new Map<string, number>();
   for (const key of record.checkins)
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (!exempt.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
   const current = periodStart(now, cadence);
   const currentPeriodKey = periodKey(current, cadence);
   const currentPeriodCount = counts.get(currentPeriodKey) ?? 0;
@@ -95,6 +124,7 @@ export function describe(
     date = periodStart(date, cadence, 1)
   ) {
     const key = periodKey(date, cadence);
+    if (exempt.has(key)) continue;
     const count = counts.get(key) ?? 0;
     const done = count >= target;
     runningTotal += count;
@@ -119,7 +149,7 @@ export function describe(
       if (date >= recentStart) history.push(cell);
     }
   }
-  const total = record.checkins.length;
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
   const achievementRate = periods
     ? Math.round((achieved / periods) * 1000) / 10
     : 100;
@@ -146,6 +176,16 @@ export function describe(
       : (Date.parse(record.deadline) - Date.parse(now)) / dayMs;
   return {
     ...summary,
+    pauseState: approved.some((pause) => pause.from <= now && now <= pause.to)
+      ? 'active'
+      : pauses.some((pause) => pause.status === 'pending')
+        ? 'pending'
+        : 'none',
+    approvedPauseCount: approved.length,
+    approvedPauseDays: approved.reduce(
+      (sum, pause) => sum + pauseDays(pause.from, pause.to),
+      0,
+    ),
     daysLeft,
     deadlinePassed: daysLeft !== null && daysLeft < 0 && !goalAchieved,
     tags: [...record.tags],
@@ -174,6 +214,7 @@ export function describe(
     badges,
     ...(includeFullHistory && {
       fullHistory,
+      pauses,
       reservedMessages: confirmed ? reservedMessages : null,
       reports,
       questions: questions.map(

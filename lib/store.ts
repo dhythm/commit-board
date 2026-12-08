@@ -6,6 +6,8 @@ import { InvalidInput } from './errors';
 import {
   addTeamMember,
   insertTeam,
+  insertPause,
+  updatePause,
   readTeams,
   deleteDraftRecord,
   publishDraftRecord,
@@ -35,9 +37,16 @@ import {
   users,
   watches,
 } from './db/schema';
-import { activityEntry, dayMs, describe, periodStart } from './domain';
+import {
+  activityEntry,
+  dayMs,
+  describe,
+  periodStart,
+  pauseDays,
+} from './domain';
 import {
   TAGS,
+  pauseLimits,
   type Badge,
   type CreateDeclarationInput,
   type DeclarationList,
@@ -451,7 +460,7 @@ export async function setVisibility(
   });
 }
 
-function validateDeadline(value: unknown, now: string) {
+function validateDate(value: unknown, now: string, label: string) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(value);
     if (
@@ -462,8 +471,12 @@ function validateDeadline(value: unknown, now: string) {
       return value;
   }
   throw new InvalidInput(
-    '締切は今日以降の実在する日付をYYYY-MM-DD形式で指定してください。',
+    `${label}は今日以降の実在する日付をYYYY-MM-DD形式で指定してください。`,
   );
+}
+
+function validateDeadline(value: unknown, now: string) {
+  return validateDate(value, now, '締切');
 }
 
 export async function setDeadline(
@@ -602,6 +615,8 @@ export async function createDeclaration(
       cheers: 0,
       tags: [...tags],
       witness,
+      hadWitnessAtCreation: Boolean(witness),
+      pauses: [],
       requiresApproval,
       approvedAt: null,
       witnessCheers: 0,
@@ -774,9 +789,156 @@ export async function addReportComment(
   });
 }
 
+type PauseUser = Pick<SessionUser, 'id' | 'name'>;
+
+function requirePauseOwner(record: DeclarationRecord, user: PauseUser) {
+  if (record.userId !== user.id)
+    throw new InvalidInput('宣言者本人のみ操作できます');
+}
+
+function requirePauseWitness(record: DeclarationRecord) {
+  if (!record.witness || !record.hadWitnessAtCreation)
+    throw new InvalidInput('証人がいない宣言は休止できません');
+}
+
+function pendingPause(record: DeclarationRecord, pauseId: unknown) {
+  const pause = record.pauses.find(
+    (entry) => entry.id === pauseId && entry.status === 'pending',
+  );
+  if (!pause) throw new InvalidInput('承認待ちの申請がありません');
+  return pause;
+}
+
+export function requestPause(
+  id: string,
+  user: PauseUser,
+  input: Raw<{ from: string; to: string; reason: string }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    requirePauseOwner(record, user);
+    requirePauseWitness(record);
+    const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';
+    if ([...reason].length < 10 || [...reason].length > 200)
+      throw new InvalidInput('休止理由は10〜200文字で入力してください');
+    const from = validateDate(input.from, now, '開始日');
+    const to = validateDate(input.to, now, '終了日');
+    const days = pauseDays(from, to);
+    if (days < 1 || days > pauseLimits.duration)
+      throw new InvalidInput('休止期間は開始日を含め1〜14日で指定してください');
+    if (record.pauses.some((pause) => pause.status === 'pending'))
+      throw new InvalidInput('承認待ちの申請があります');
+    const { approvedPauseCount, approvedPauseDays } = describe(record, now);
+    if (
+      approvedPauseCount >= pauseLimits.count ||
+      approvedPauseDays + days > pauseLimits.days
+    )
+      throw new InvalidInput('休止は累計2回、合計30日までです');
+    if (
+      record.pauses.some(
+        (pause) =>
+          pause.status === 'approved' && from <= pause.to && pause.from <= to,
+      )
+    )
+      throw new InvalidInput('承認済みの休止期間と重なっています');
+    record.pauses.unshift(
+      await insertPause(db, id, {
+        from,
+        to,
+        reason,
+        status: 'pending',
+        requestedAt: at,
+        decidedAt: null,
+        decidedBy: null,
+      }),
+    );
+    await db
+      .insert(activity)
+      .values(activityEntry(record, now, { type: 'pause-requested' }));
+    return describe(record, now, true);
+  });
+}
+
+export function decidePause(
+  id: string,
+  user: PauseUser,
+  input: Raw<{ pauseId: number; approve: boolean }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    if (record.userId === user.id)
+      throw new InvalidInput(
+        '休止の判断は宣言者本人以外の証人が行ってください',
+      );
+    const pause = pendingPause(record, input?.pauseId);
+    const approve = input.approve;
+    if (typeof approve !== 'boolean')
+      throw new InvalidInput('承認または却下を指定してください');
+    if (approve) {
+      requirePauseWitness(record);
+      if (pause.from < now)
+        throw new InvalidInput('開始日を過ぎた休止は承認できません');
+    }
+    await updatePause(db, pause, {
+      status: approve ? 'approved' : 'rejected',
+      decidedAt: at,
+      decidedBy: user.name,
+    });
+    await db.insert(activity).values(
+      activityEntry(record, now, {
+        type: 'pause-decided',
+        approved: approve,
+      }),
+    );
+    return describe(record, now, true);
+  });
+}
+
+export function cancelPause(
+  id: string,
+  user: PauseUser,
+  input: Raw<{ pauseId: number }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    requirePauseOwner(record, user);
+    await updatePause(db, pendingPause(record, input?.pauseId), {
+      status: 'cancelled',
+      decidedAt: at,
+      decidedBy: user.name,
+    });
+    return describe(record, now, true);
+  });
+}
+
+export function endPause(
+  id: string,
+  user: PauseUser,
+  input: Raw<{ pauseId: number }>,
+) {
+  return withRecord(id, async (db, record, now) => {
+    requirePauseOwner(record, user);
+    const pause = record.pauses.find(
+      (entry) =>
+        entry.id === input?.pauseId &&
+        entry.status === 'approved' &&
+        entry.from <= now &&
+        now <= entry.to,
+    );
+    if (!pause) throw new InvalidInput('進行中の休止がありません');
+    await updatePause(
+      db,
+      pause,
+      pause.from === now
+        ? { status: 'cancelled' }
+        : { to: periodStart(now, 'daily', -1).toISOString().slice(0, 10) },
+    );
+    return describe(record, now, true);
+  });
+}
+
 export async function addCheckin(id: string) {
   return withRecord(id, async (db, record, now) => {
     const before = describe(record, now);
+    if (before.pauseState === 'active')
+      throw new InvalidInput('休止中はチェックインできません');
     if (before.currentPeriodDone) return before;
     await db
       .insert(checkins)

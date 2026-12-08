@@ -16,6 +16,14 @@ export function POST(
     if (action === 'delete') return store.deleteDraft(id, user);
     if (!(await store.getDeclaration(id, user.id))) return null;
     switch (action) {
+      case 'pause-request':
+        return store.requestPause(id, user, await readBody(request));
+      case 'pause-decide':
+        return store.decidePause(id, user, await readBody(request));
+      case 'pause-cancel':
+        return store.cancelPause(id, user, await readBody(request));
+      case 'pause-end':
+        return store.endPause(id, user, await readBody(request));
       case 'reserve':
         return store.reserveMessage(id, user, await readBody(request));
       case 'deadline':

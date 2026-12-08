@@ -33,7 +33,16 @@ async function connect() {
         sql`ALTER TABLE pledges ADD COLUMN IF NOT EXISTS comment text`,
       );
       await tx.execute(
-        sql`ALTER TABLE activity ADD COLUMN IF NOT EXISTS body text`,
+        sql`ALTER TABLE activity ADD COLUMN IF NOT EXISTS body text, ADD COLUMN IF NOT EXISTS approved boolean`,
+      );
+      await tx.execute(
+        sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS had_witness_at_creation boolean`,
+      );
+      await tx.execute(
+        sql`UPDATE declarations SET had_witness_at_creation = (witness IS NOT NULL) WHERE had_witness_at_creation IS NULL`,
+      );
+      await tx.execute(
+        sql`ALTER TABLE declarations ALTER COLUMN had_witness_at_creation SET NOT NULL`,
       );
       await tx.execute(
         sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS user_id text REFERENCES "user"`,

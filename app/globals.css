@@ -45,6 +45,12 @@ legend { padding: 0; }
 .field input, .field select { color: var(--sumi); font-weight: 400; }
 .compose-visibility, .approval-option { grid-column: 1 / -1; }
 .visibility-panel { display: grid; gap: 8px; }
+.pause-panel { display: grid; gap: 8px; }
+.pause-request { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.pause-request label { display: grid; gap: 4px; }
+.pause-request textarea { max-width: 100%; }
+.pause-panel li { padding-block: 6px; overflow-wrap: anywhere; }
+.pause-panel li button + button { margin-inline-start: 8px; }
 .primary { min-height: 44px; padding-inline: 18px; border-radius: 6px; background: var(--sumi); color: var(--paper); }
 .primary:hover { background: #000; }
 

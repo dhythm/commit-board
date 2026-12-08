@@ -18,6 +18,7 @@ import { seedUsers } from '../seed';
 import type {
   ActivityEntry,
   DeclarationRecord,
+  PauseRecord,
   ProgressReport,
   ReservedMessage,
   TeamSummary,
@@ -29,6 +30,7 @@ import {
   declarations,
   meta,
   pledges,
+  pauses,
   questions,
   reports,
   reportComments,
@@ -187,6 +189,29 @@ export async function insertReservation(
   );
 }
 
+export async function insertPause(
+  db: PgliteDatabase,
+  declarationId: string,
+  pause: Omit<PauseRecord, 'id'>,
+) {
+  const [row] = await db
+    .insert(pauses)
+    .values({ declarationId, ...pause })
+    .returning({ id: pauses.id });
+  return { ...row, ...pause };
+}
+
+export async function updatePause(
+  db: PgliteDatabase,
+  pause: PauseRecord,
+  changes: Partial<
+    Pick<PauseRecord, 'status' | 'decidedAt' | 'decidedBy' | 'to'>
+  >,
+) {
+  await db.update(pauses).set(changes).where(eq(pauses.id, pause.id));
+  Object.assign(pause, changes);
+}
+
 export function recordPublication(
   db: PgliteDatabase,
   record: DeclarationRecord,
@@ -257,6 +282,7 @@ export async function insertRecord(
 ) {
   const {
     checkins: keys,
+    pauses: breaks,
     pledges: gifts,
     reservedMessages: reservations,
     reports: updates,
@@ -274,6 +300,10 @@ export async function insertRecord(
     await db
       .insert(checkins)
       .values(keys.map((periodKey) => ({ declarationId: row.id, periodKey })));
+  if (breaks.length)
+    await db
+      .insert(pauses)
+      .values(breaks.map((pause) => ({ ...pause, declarationId: row.id })));
   if (gifts.length)
     await db
       .insert(pledges)
@@ -326,7 +356,7 @@ export async function insertSeedUsers(db: PgliteDatabase) {
 
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE teams, team_members, declarations, watches, checkins, pledges, reserved_messages, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
+    sql`TRUNCATE teams, team_members, declarations, watches, checkins, pauses, pledges, reserved_messages, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
   await insertSeedUsers(db);
@@ -378,6 +408,7 @@ export async function readActivity(
     ({
       type,
       completed,
+      approved,
       predecessorText,
       fromName,
       sourceText,
@@ -388,6 +419,8 @@ export async function readActivity(
       ...entry
     }): ActivityEntry => {
       switch (type) {
+        case 'pause-decided':
+          return { ...entry, type, approved: approved! };
         case 'relay':
           return {
             ...entry,
@@ -498,6 +531,7 @@ export async function readRecords(
       ...row,
       goal: { type: goalType, value: goalValue },
       checkins: [],
+      pauses: [],
       pledges: [],
       reservedMessages: [],
       reports: [],
@@ -505,6 +539,14 @@ export async function readRecords(
     });
   }
   if (!records.size) return [];
+  const pauseRows = await db
+    .select(getTableColumns(pauses))
+    .from(pauses)
+    .innerJoin(declarations, eq(pauses.declarationId, declarations.id))
+    .where(condition)
+    .orderBy(desc(pauses.id));
+  for (const { declarationId, ...pause } of pauseRows)
+    records.get(declarationId)!.pauses.push(pause);
   const reservations = await db
     .select(getTableColumns(reservedMessages))
     .from(reservedMessages)
