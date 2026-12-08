@@ -17,6 +17,9 @@ async function connect() {
     const db = drizzle(client);
     await db.transaction(async (tx) => {
       await tx.execute(
+        sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS deadline text`,
+      );
+      await tx.execute(
         sql`ALTER TABLE pledges ADD COLUMN IF NOT EXISTS comment text`,
       );
       await tx.execute(

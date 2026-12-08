@@ -230,6 +230,10 @@ export function generateSeed(
         cadence,
         target,
         createdAt,
+        deadline:
+          index === 1
+            ? periodKey(periodStart(today, 'daily', 14), 'daily')
+            : null,
         checkins,
         cheers,
         witness,

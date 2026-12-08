@@ -60,6 +60,7 @@ function Declaration({ id }: { id: string }) {
       aria-labelledby="detail-title"
     >
       <DetailView
+        today={today}
         record={record}
         userId={board?.user?.id}
         act={detailAct}

@@ -9,6 +9,7 @@ import {
   readUnanswered,
   readWitnessComments,
   insertRecord,
+  updateDeadline,
   seedDatabase,
 } from './db/records';
 import {
@@ -314,6 +315,36 @@ export async function setVisibility(
   });
 }
 
+function validateDeadline(value: unknown, now: string) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(value);
+    if (
+      Number.isFinite(date.getTime()) &&
+      date.toISOString().slice(0, 10) === value &&
+      value >= now
+    )
+      return value;
+  }
+  throw new InvalidInput(
+    '締切は今日以降の実在する日付をYYYY-MM-DD形式で指定してください。',
+  );
+}
+
+export async function setDeadline(
+  id: string,
+  user: Pick<SessionUser, 'id'>,
+  input: { deadline?: unknown },
+) {
+  return withRecord(id, async (db, record, now) => {
+    if (record.userId !== user.id)
+      throw new InvalidInput('締切は宣言者本人のみ変更できます。');
+    const deadline =
+      input?.deadline === null ? null : validateDeadline(input?.deadline, now);
+    await updateDeadline(db, id, deadline);
+    return describe({ ...record, deadline }, now);
+  });
+}
+
 export async function createDeclaration(
   input: Raw<CreateDeclarationInput>,
   user: Pick<SessionUser, 'id' | 'name'>,
@@ -374,6 +405,10 @@ export async function createDeclaration(
       cadence,
       target,
       createdAt: now,
+      deadline:
+        input.deadline === undefined
+          ? null
+          : validateDeadline(input.deadline, now),
       checkins: [],
       cheers: 0,
       tags: [...tags],

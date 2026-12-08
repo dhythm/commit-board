@@ -68,6 +68,7 @@ export const declarations = pgTable('declarations', {
   cadence: text().$type<Cadence>().notNull(),
   target: integer().notNull(),
   createdAt: text('created_at').notNull(),
+  deadline: text(),
   cheers: integer().notNull(),
   tags: jsonb().$type<Tag[]>().notNull(),
   witness: text(),
@@ -177,7 +178,7 @@ export const createTables = `
     user_id text REFERENCES "user",
     id text PRIMARY KEY, position serial NOT NULL, author text NOT NULL, text text NOT NULL,
     visibility text NOT NULL DEFAULT 'public',
-    cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, cheers integer NOT NULL,
+    cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, deadline text, cheers integer NOT NULL,
     tags jsonb NOT NULL, witness text, witness_cheers integer NOT NULL, goal_type text NOT NULL, goal_value integer NOT NULL
   );
   CREATE TABLE IF NOT EXISTS watches (

@@ -45,6 +45,7 @@ export interface CreateDeclarationInput extends WitnessInput {
   tags?: Tag[];
   goalType?: GoalType;
   goalValue?: number;
+  deadline?: string;
 }
 interface ReportComment {
   id: number;
@@ -79,6 +80,7 @@ export interface DeclarationRecord {
   cadence: Cadence;
   target: number;
   createdAt: string;
+  deadline: string | null;
   checkins: string[];
   cheers: number;
   tags: Tag[];
@@ -107,6 +109,8 @@ export interface DeclarationSummary extends Omit<
   goalProgress: number;
   goalAchieved: boolean;
   goalAchievedAt: string | null;
+  daysLeft: number | null;
+  deadlinePassed: boolean;
   rewardState: 'received' | 'escrow';
   pledgeTotal: number;
   pledgeCount: number;

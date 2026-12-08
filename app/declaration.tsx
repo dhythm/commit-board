@@ -22,6 +22,7 @@ export type Act = (
     | [action: 'pledge', data: PledgeInput, message?: string]
     | [action: PostAction, data: { body: string }, message?: string]
     | [action: 'visibility', data: { visibility: Visibility }, message?: string]
+    | [action: 'deadline', data: { deadline: string | null }, message?: string]
     | [action: 'witness', data: WitnessInput, message?: string]
     | [action: 'witness-cheer', data: { comment?: string }, message?: string]
     | [
@@ -92,7 +93,23 @@ function Author({ record }: RecordProps) {
   );
 }
 
-function Chips({ record }: RecordProps) {
+function DeadlineChip({ record, detail }: RecordProps & { detail?: boolean }) {
+  const { deadline, daysLeft, deadlinePassed } = record;
+  if (!deadline || daysLeft === null) return null;
+  const [, month, day] = deadline.split('-').map(Number);
+  let label = `締切 ${detail ? deadline : `${month}/${day}`}`;
+  if (daysLeft > 0) label += `（あと${daysLeft}日）`;
+  else if (daysLeft === 0)
+    label = detail ? `締切は今日（${deadline}）` : '締切は今日';
+  else if (deadlinePassed) label += '（期限切れ）';
+  return (
+    <span className={deadlinePassed ? 'deadline-passed' : undefined}>
+      <time dateTime={deadline}>{label}</time>
+    </span>
+  );
+}
+
+function Chips({ record, detail }: RecordProps & { detail?: boolean }) {
   return (
     <>
       <div className="tags">
@@ -101,6 +118,7 @@ function Chips({ record }: RecordProps) {
         ))}
       </div>
       <div className="badges">
+        <DeadlineChip record={record} detail={detail} />
         {record.visibility !== 'public' && (
           <span>{visibilityLabels[record.visibility]}</span>
         )}
@@ -432,12 +450,14 @@ function PostTime({ at }: { at: string }) {
 }
 
 export function DetailView({
+  today,
   notify,
   record,
   act,
   stamped,
   userId,
 }: Stamp & {
+  today?: string;
   record: DeclarationDetail;
   userId?: string | null;
   act: Act;
@@ -508,7 +528,41 @@ export function DetailView({
           <dd className="rate">{record.achievementRate}%</dd>
         </div>
       </dl>
-      <Chips record={record} />
+      <Chips record={record} detail />
+      {userId && userId === record.userId && (
+        <form
+          className="deadline-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const deadline = String(
+              new FormData(event.currentTarget).get('deadline'),
+            );
+            void act(id, 'deadline', { deadline }, '締切を設定しました。');
+          }}
+        >
+          <label className="field">
+            ゴールの締切
+            <input
+              key={record.deadline ?? ''}
+              name="deadline"
+              type="date"
+              required
+              min={today}
+              defaultValue={record.deadline ?? ''}
+            />
+          </label>
+          <button type="submit">設定</button>
+          <button
+            type="button"
+            disabled={!record.deadline}
+            onClick={() =>
+              act(id, 'deadline', { deadline: null }, '締切を解除しました。')
+            }
+          >
+            解除
+          </button>
+        </form>
+      )}
       <History record={record} detail stamped={stamped} />
       <Actions record={record} act={act} detail />
       <section aria-labelledby="watch-title">

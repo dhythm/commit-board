@@ -25,6 +25,7 @@ import {
   listUnanswered,
   listWatched,
   resetAll,
+  setDeadline,
   setVisibility,
   setWitness,
   TAGS,
@@ -49,6 +50,81 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('ゴールの締切', () => {
+  it('締切がない宣言は残日数を持たず、シードの1件だけが14日後に締切を迎える', async () => {
+    expect(await create()).toMatchObject({
+      deadline: null,
+      daysLeft: null,
+      deadlinePassed: false,
+    });
+    const { declarations } = await listDeclarations();
+    expect(
+      declarations.filter((record) => record.deadline !== null),
+    ).toMatchObject([{ deadline: '2021-01-15', daysLeft: 14 }]);
+  });
+
+  it('デモ時計で残日数が減り、締切の翌日から期限切れになるが、その後も達成できる', async () => {
+    const record = await create({ deadline: '2021-01-02', goalValue: 1 });
+    expect(record).toMatchObject({
+      deadline: '2021-01-02',
+      daysLeft: 1,
+      deadlinePassed: false,
+    });
+    await advanceClock(1);
+    expect(await getDeclaration(record.id)).toMatchObject({
+      daysLeft: 0,
+      deadlinePassed: false,
+    });
+    await advanceClock(1);
+    expect(await getDeclaration(record.id)).toMatchObject({
+      daysLeft: -1,
+      deadlinePassed: true,
+      goalAchieved: false,
+    });
+    await addCheckin(record.id);
+    expect(await getDeclaration(record.id)).toMatchObject({
+      daysLeft: -1,
+      deadlinePassed: false,
+      goalAchieved: true,
+    });
+  });
+
+  it('過去日、不正な形式、存在しない日を拒否する', async () => {
+    for (const deadline of [
+      '2020-12-31',
+      '2021-2-01',
+      '2021-02-29',
+      '2021-13-01',
+      '',
+    ])
+      await expect(create({ deadline })).rejects.toThrow(InvalidInput);
+  });
+
+  it('本人だけが現在のデモ日以降へ変更でき、nullで解除できる', async () => {
+    const { id } = await create({ deadline: '2021-01-01' });
+    await advanceClock(3);
+    const reader = { id: 'seed-user-2' };
+    for (const deadline of ['2021-01-04', null])
+      await expect(setDeadline(id, reader, { deadline })).rejects.toThrow(
+        InvalidInput,
+      );
+    await expect(
+      setDeadline(id, owner, { deadline: '2021-01-03' }),
+    ).rejects.toThrow(InvalidInput);
+    await expect(setDeadline(id, owner, {})).rejects.toThrow(InvalidInput);
+    expect(
+      await setDeadline(id, owner, { deadline: '2021-01-04' }),
+    ).toMatchObject({ daysLeft: 0, deadlinePassed: false });
+    expect((await getDeclaration(id))?.deadline).toBe('2021-01-04');
+    await setDeadline(id, owner, { deadline: null });
+    expect(await getDeclaration(id)).toMatchObject({
+      deadline: null,
+      daysLeft: null,
+      deadlinePassed: false,
+    });
+  });
+});
 
 describe('宣言ウォッチ', () => {
   const reader = { id: 'seed-user-2' };

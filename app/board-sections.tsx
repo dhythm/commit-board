@@ -140,12 +140,14 @@ export function Intro() {
 }
 
 export function Compose({
+  today,
   name,
   login,
   availableTags,
   create,
 }: {
   availableTags: readonly Tag[];
+  today?: string;
   name?: string;
   login: () => void;
   create: (input: CreateDeclarationInput) => Promise<boolean>;
@@ -168,8 +170,10 @@ export function Compose({
     event.preventDefault();
     const form = event.currentTarget;
     const input = new FormData(form);
+    const deadline = input.get('deadline');
     if (
       await create({
+        ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
         text: String(input.get('text')),
         witness: String(input.get('witness')),
         visibility: input.get('visibility') as Visibility,
@@ -286,6 +290,10 @@ export function Compose({
                 onChange={(event) => setGoalValue(event.target.value)}
                 required
               />
+            </label>
+            <label className="field">
+              締切（任意）
+              <input type="date" name="deadline" min={today} />
             </label>
             <label className="field">
               証人の名前（任意）

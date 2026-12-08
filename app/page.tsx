@@ -80,6 +80,7 @@ export default function Page() {
       <div className="hero">
         <Intro />
         <Compose
+          today={board?.now}
           name={board?.user?.name}
           login={openLogin}
           availableTags={tags}

@@ -131,8 +131,14 @@ export function describe(
     badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
   const goalProgress = goal.type === 'streak' ? longestStreak : total;
   const goalAchieved = goalProgress >= goal.value;
+  const daysLeft =
+    record.deadline === null
+      ? null
+      : (Date.parse(record.deadline) - Date.parse(now)) / dayMs;
   return {
     ...summary,
+    daysLeft,
+    deadlinePassed: daysLeft !== null && daysLeft < 0 && !goalAchieved,
     tags: [...record.tags],
     goal: { ...goal },
     goalProgress,

@@ -200,6 +200,8 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .badges { gap: 6px; }
 .badges span { padding: 1px 8px; border: 1px solid var(--sumi); border-radius: 3px; font-size: 12px; font-weight: 700; }
 .badges .witness-chip { max-width: 100%; border-color: var(--shu); color: var(--shu); overflow-wrap: anywhere; }
+.badges .deadline-passed { border-color: var(--shu-deep); background: var(--shu-deep); color: var(--paper); }
+.deadline-form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
 
 /* スタンプカード：済は朱のハンコ、途中は朱の輪、今周期は点線の枠 */
 .history { margin-top: 14px; padding: 12px 14px 14px; border: 1px dashed var(--rule); border-radius: 4px; background: var(--paper-2); }

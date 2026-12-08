@@ -29,6 +29,17 @@ import {
   users,
 } from './schema';
 
+export async function updateDeadline(
+  db: PgliteDatabase,
+  id: string,
+  deadline: string | null,
+) {
+  await db
+    .update(declarations)
+    .set({ deadline })
+    .where(eq(declarations.id, id));
+}
+
 export async function insertRecord(
   db: PgliteDatabase,
   record: DeclarationRecord,
