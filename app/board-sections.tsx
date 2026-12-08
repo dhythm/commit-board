@@ -172,8 +172,10 @@ export function Compose({
     const form = event.currentTarget;
     const input = new FormData(form);
     const deadline = input.get('deadline');
+    const pledgeGoal = input.get('pledgeGoal');
     if (
       await create({
+        ...(pledgeGoal ? { pledgeGoal: Number(pledgeGoal) } : {}),
         ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
         text: String(input.get('text')),
         witness: String(input.get('witness')),
@@ -297,6 +299,17 @@ export function Compose({
             <label className="field">
               締切（任意）
               <input type="date" name="deadline" min={today} />
+            </label>
+            <label className="field">
+              応援目標額（任意）
+              <input
+                type="number"
+                name="pledgeGoal"
+                min={100}
+                max={100000}
+                step={1}
+                placeholder="100〜100,000円"
+              />
             </label>
             <label className="field">
               証人の名前（{requiresApproval ? '必須' : '任意'}）

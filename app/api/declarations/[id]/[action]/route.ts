@@ -18,6 +18,8 @@ export function POST(
         return store.reserveMessage(id, user, await readBody(request));
       case 'deadline':
         return store.setDeadline(id, user, await readBody(request));
+      case 'pledge-goal':
+        return store.setPledgeGoal(id, user, await readBody(request));
       case 'watch':
         return store.toggleWatch(id, user);
       case 'report':

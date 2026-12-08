@@ -12,6 +12,7 @@ import {
   insertRecord,
   insertReservation,
   updateDeadline,
+  updatePledgeGoal,
   seedDatabase,
 } from './db/records';
 import {
@@ -347,6 +348,34 @@ export async function setDeadline(
   });
 }
 
+function validatePledgeGoal(value: unknown) {
+  if (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 100 &&
+    value <= 100000
+  )
+    return value;
+  throw new InvalidInput(
+    '応援目標額は100〜100,000円の整数で指定してください。',
+  );
+}
+
+export async function setPledgeGoal(
+  id: string,
+  user: Pick<SessionUser, 'id'>,
+  input: { pledgeGoal?: unknown },
+) {
+  return withRecord(id, async (db, record, now) => {
+    if (record.userId !== user.id)
+      throw new InvalidInput('応援目標額は宣言者本人のみ変更できます。');
+    const pledgeGoal =
+      input?.pledgeGoal === null ? null : validatePledgeGoal(input?.pledgeGoal);
+    await updatePledgeGoal(db, id, pledgeGoal);
+    return describe({ ...record, pledgeGoal }, now);
+  });
+}
+
 export async function createDeclaration(
   input: Raw<CreateDeclarationInput>,
   user: Pick<SessionUser, 'id' | 'name'>,
@@ -413,6 +442,10 @@ export async function createDeclaration(
       cadence,
       target,
       createdAt: now,
+      pledgeGoal:
+        input.pledgeGoal === undefined
+          ? null
+          : validatePledgeGoal(input.pledgeGoal),
       deadline:
         input.deadline === undefined
           ? null

@@ -28,6 +28,7 @@ import {
   reserveMessage,
   resetAll,
   setDeadline,
+  setPledgeGoal,
   setVisibility,
   setWitness,
   TAGS,
@@ -52,6 +53,66 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('応援目標額', () => {
+  it('プレッジ総額が目標以上なら、宣言の達成前でも応援目標に到達する', async () => {
+    const record = await create({ pledgeGoal: 600 });
+    expect(record).toMatchObject({ pledgeGoal: 600, pledgeGoalReached: false });
+    const pledge = (amount: number) =>
+      addPledge(record.id, { supporter: 'ハル', amount });
+    expect(await pledge(100)).toMatchObject({ pledgeGoalReached: false });
+    expect(await pledge(500)).toMatchObject({
+      pledgeTotal: 600,
+      pledgeGoalReached: true,
+      goalAchieved: false,
+      rewardState: 'escrow',
+    });
+    expect(await pledge(100)).toMatchObject({ pledgeGoalReached: true });
+  });
+
+  it('作成・更新ともに範囲外、小数、文字列を拒否する', async () => {
+    const { id } = await create({ pledgeGoal: 100 });
+    for (const pledgeGoal of [99, 100001, 100.5, '100']) {
+      await expect(
+        createDeclaration(
+          { text: '読書', cadence: 'daily', pledgeGoal },
+          owner,
+        ),
+      ).rejects.toThrow(InvalidInput);
+      await expect(setPledgeGoal(id, owner, { pledgeGoal })).rejects.toThrow(
+        InvalidInput,
+      );
+    }
+    await expect(setPledgeGoal(id, owner, {})).rejects.toThrow(InvalidInput);
+    expect((await getDeclaration(id))?.pledgeGoal).toBe(100);
+  });
+
+  it('未設定からの設定・変更・解除は宣言者本人だけができる', async () => {
+    const { id, pledgeGoal } = await create();
+    expect(pledgeGoal).toBeNull();
+    await addPledge(id, { supporter: 'ハル', amount: 100 });
+    const reader = { id: 'seed-user-2' };
+    await expect(
+      setPledgeGoal(id, reader, { pledgeGoal: 100 }),
+    ).rejects.toThrow(InvalidInput);
+    expect(await setPledgeGoal(id, owner, { pledgeGoal: 100 })).toMatchObject({
+      pledgeGoalReached: true,
+    });
+    await expect(
+      setPledgeGoal(id, reader, { pledgeGoal: null }),
+    ).rejects.toThrow(InvalidInput);
+    expect(
+      await setPledgeGoal(id, owner, { pledgeGoal: 100000 }),
+    ).toMatchObject({ pledgeGoalReached: false });
+    expect((await getDeclaration(id))?.pledgeGoal).toBe(100000);
+    await setPledgeGoal(id, owner, { pledgeGoal: null });
+    expect(await getDeclaration(id)).toMatchObject({
+      pledgeGoal: null,
+      pledgeGoalReached: false,
+      pledgeTotal: 100,
+    });
+  });
+});
 
 describe('予約応援', () => {
   const supporter = { id: 'seed-user-2', name: 'ハル' };

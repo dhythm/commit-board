@@ -241,6 +241,7 @@ export function generateSeed(
         approvedAt: null,
         witnessCheers,
         goal: { type, value },
+        pledgeGoal: index === 0 ? 1000 : null,
         pledges,
         questions: [],
         reservedMessages: [],

@@ -134,6 +134,7 @@ export function describe(
   const goalAchieved = goalProgress >= goal.value;
   const verified = !record.requiresApproval || record.approvedAt !== null;
   const confirmed = goalAchieved && verified;
+  const pledgeTotal = pledges.reduce((sum, pledge) => sum + pledge.amount, 0);
   const daysLeft =
     record.deadline === null
       ? null
@@ -151,7 +152,9 @@ export function describe(
     confirmed,
     reservedCount: reservedMessages.length,
     rewardState: confirmed ? 'received' : 'escrow',
-    pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0),
+    pledgeTotal,
+    pledgeGoalReached:
+      record.pledgeGoal !== null && pledgeTotal >= record.pledgeGoal,
     pledgeCount: pledges.length,
     supporterCount: new Set(pledges.map((pledge) => pledge.supporter)).size,
     checkins: [...counts.keys()],

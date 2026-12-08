@@ -31,6 +31,17 @@ import {
   users,
 } from './schema';
 
+export async function updatePledgeGoal(
+  db: PgliteDatabase,
+  id: string,
+  pledgeGoal: number | null,
+) {
+  await db
+    .update(declarations)
+    .set({ pledgeGoal })
+    .where(eq(declarations.id, id));
+}
+
 export async function updateDeadline(
   db: PgliteDatabase,
   id: string,

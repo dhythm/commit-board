@@ -21,6 +21,11 @@ export type Act = (
   id: string,
   ...args:
     | [action: 'pledge', data: PledgeInput, message?: string]
+    | [
+        action: 'pledge-goal',
+        data: { pledgeGoal: number | null },
+        message?: string,
+      ]
     | [action: PostAction, data: { body: string }, message?: string]
     | [action: 'visibility', data: { visibility: Visibility }, message?: string]
     | [action: 'deadline', data: { deadline: string | null }, message?: string]
@@ -183,7 +188,7 @@ function Goal({
 
   return (
     <div className={`goal${record.confirmed ? ' achieved' : ''}`}>
-      <label className="goal-label">
+      <label className="goal-label" data-reached={record.confirmed}>
         <span className="goal-progress">
           ゴール：{type} {record.goalProgress}/{target}
           {unit}
@@ -195,6 +200,22 @@ function Goal({
         {received ? '応援は受け取り済み' : '達成時に届く応援'}{' '}
         <b>{yen(record.pledgeTotal)}</b>（{record.supporterCount}人）
       </p>
+      {record.pledgeGoal !== null && (
+        <>
+          <label className="goal-label" data-reached={record.pledgeGoalReached}>
+            応援目標：{yen(record.pledgeGoal)}
+            <progress
+              max={record.pledgeGoal}
+              value={Math.min(record.pledgeTotal, record.pledgeGoal)}
+            />
+          </label>
+          <strong>
+            {record.pledgeGoalReached
+              ? '🎉 応援目標を達成しました'
+              : `あと${yen(record.pledgeGoal - record.pledgeTotal)}で応援目標`}
+          </strong>
+        </>
+      )}
       <details
         ref={box}
         className="pledge-box"
@@ -541,7 +562,7 @@ export function DetailView({
       <Chips record={record} detail />
       {userId && userId === record.userId && (
         <form
-          className="deadline-form"
+          className="goal-settings-form"
           onSubmit={(event) => {
             event.preventDefault();
             const deadline = String(
@@ -674,6 +695,52 @@ export function DetailView({
         )}
       </section>
       <Goal record={record} detail act={act} />
+      {userId && userId === record.userId && (
+        <form
+          className="goal-settings-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const pledgeGoal = Number(
+              new FormData(event.currentTarget).get('pledgeGoal'),
+            );
+            void act(
+              id,
+              'pledge-goal',
+              { pledgeGoal },
+              '応援目標額を設定しました。',
+            );
+          }}
+        >
+          <label className="field">
+            応援目標額（円）
+            <input
+              key={record.pledgeGoal ?? ''}
+              type="number"
+              name="pledgeGoal"
+              min={100}
+              max={100000}
+              step={1}
+              required
+              defaultValue={record.pledgeGoal ?? ''}
+            />
+          </label>
+          <button type="submit">設定</button>
+          <button
+            type="button"
+            disabled={record.pledgeGoal === null}
+            onClick={() =>
+              act(
+                id,
+                'pledge-goal',
+                { pledgeGoal: null },
+                '応援目標額を解除しました。',
+              )
+            }
+          >
+            解除
+          </button>
+        </form>
+      )}
       <section className="reports" aria-labelledby="reserved-title">
         <h3 id="reserved-title">予約応援</h3>
         {record.reservedMessages === null ? (
