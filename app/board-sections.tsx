@@ -155,6 +155,7 @@ export function Compose({
   const [cadence, setCadence] = useState<Cadence>('daily');
   const [target, setTarget] = useState('1');
   const [goalType, setGoalType] = useState<GoalType>('streak');
+  const [requiresApproval, setRequiresApproval] = useState(false);
   const [goalValue, setGoalValue] = useState<number | string>(
     defaultGoals.daily,
   );
@@ -176,6 +177,7 @@ export function Compose({
         ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
         text: String(input.get('text')),
         witness: String(input.get('witness')),
+        requiresApproval,
         visibility: input.get('visibility') as Visibility,
         cadence,
         goalType,
@@ -188,6 +190,7 @@ export function Compose({
       setCadence('daily');
       setTarget('1');
       setGoalType('streak');
+      setRequiresApproval(false);
       setGoalValue(defaultGoals.daily);
       setTags([]);
     }
@@ -296,8 +299,20 @@ export function Compose({
               <input type="date" name="deadline" min={today} />
             </label>
             <label className="field">
-              証人の名前（任意）
-              <input name="witness" placeholder="ハル" />
+              証人の名前（{requiresApproval ? '必須' : '任意'}）
+              <input
+                name="witness"
+                placeholder="ハル"
+                required={requiresApproval}
+              />
+            </label>
+            <label className="approval-option">
+              <input
+                type="checkbox"
+                checked={requiresApproval}
+                onChange={(event) => setRequiresApproval(event.target.checked)}
+              />{' '}
+              証人の検収が必要（達成の確定に証人の承認が要ります）
             </label>
             <label className="field compose-visibility">
               公開範囲
@@ -450,7 +465,7 @@ export function MyBoard({
   const tiles = [
     ['宣言数', `${mine.length}件`],
     ['継続中', `${mine.filter((record) => record.streak > 0).length}件`],
-    ['ゴール達成', `${mine.filter((record) => record.goalAchieved).length}件`],
+    ['ゴール達成', `${mine.filter((record) => record.confirmed).length}件`],
     [
       '受け取り済みの応援',
       yen(
@@ -465,7 +480,8 @@ export function MyBoard({
       '達成時に届く応援',
       yen(
         mine.reduce(
-          (sum, record) => sum + (record.goalAchieved ? 0 : record.pledgeTotal),
+          (sum, record) =>
+            sum + (record.rewardState === 'escrow' ? record.pledgeTotal : 0),
           0,
         ),
       ),
@@ -506,7 +522,9 @@ function activityMessage(entry: ActivityEntry) {
     case 'checkin':
       return `${subject}にチェックインしました${entry.completed ? '（今周期の目標を達成）' : ''}`;
     case 'goal':
-      return `${subject}のゴールを達成しました`;
+      return `${subject}のゴールに到達しました`;
+    case 'approved':
+      return `証人の${entry.witness}さんが『${text}』の達成を検収しました`;
     case 'pledge':
       return `${entry.supporter}さんが${author}さんの『${text}』に ${yen(entry.amount)} の応援を約束しました${entry.comment ? `：${entry.comment}` : ''}`;
     case 'witness':

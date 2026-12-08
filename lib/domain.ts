@@ -131,6 +131,8 @@ export function describe(
     badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
   const goalProgress = goal.type === 'streak' ? longestStreak : total;
   const goalAchieved = goalProgress >= goal.value;
+  const verified = !record.requiresApproval || record.approvedAt !== null;
+  const confirmed = goalAchieved && verified;
   const daysLeft =
     record.deadline === null
       ? null
@@ -144,7 +146,9 @@ export function describe(
     goalProgress,
     goalAchieved,
     goalAchievedAt,
-    rewardState: goalAchieved ? 'received' : 'escrow',
+    verified,
+    confirmed,
+    rewardState: confirmed ? 'received' : 'escrow',
     pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0),
     pledgeCount: pledges.length,
     supporterCount: new Set(pledges.map((pledge) => pledge.supporter)).size,

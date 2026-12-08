@@ -9,7 +9,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
-import { seedData } from '../domain';
+import { activityEntry, seedData } from '../domain';
 import { seedUsers } from '../seed';
 import type {
   ActivityEntry,
@@ -38,6 +38,21 @@ export async function updateDeadline(
     .update(declarations)
     .set({ deadline })
     .where(eq(declarations.id, id));
+}
+
+export async function recordApproval(
+  db: PgliteDatabase,
+  record: DeclarationRecord,
+  now: string,
+  witness: string,
+) {
+  await db
+    .update(declarations)
+    .set({ approvedAt: now })
+    .where(eq(declarations.id, record.id));
+  await db
+    .insert(activity)
+    .values(activityEntry(record, now, { type: 'approved', witness }));
 }
 
 export async function insertRecord(
@@ -147,6 +162,8 @@ export async function readActivity(
           return { ...entry, type, completed: completed! };
         case 'witness':
           return { ...entry, type, witness: witness!, comment: body };
+        case 'approved':
+          return { ...entry, type, witness: witness! };
         case 'pledge':
           return {
             ...entry,

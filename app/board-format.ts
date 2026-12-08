@@ -40,6 +40,7 @@ export const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
 export const yen = (amount: number) => `¥${amount.toLocaleString('ja-JP')}`;
 
 export function achievedPeriodStart(record: DeclarationSummary) {
+  if (record.approvedAt) return Date.parse(record.approvedAt);
   const key = record.goalAchievedAt;
   if (!key) return NaN;
   if (record.cadence !== 'weekly')

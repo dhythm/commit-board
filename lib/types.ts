@@ -38,6 +38,7 @@ export interface WitnessInput {
   witness?: string | null;
 }
 export interface CreateDeclarationInput extends WitnessInput {
+  requiresApproval?: boolean;
   visibility?: Visibility;
   text: string;
   cadence: Cadence;
@@ -85,6 +86,8 @@ export interface DeclarationRecord {
   cheers: number;
   tags: Tag[];
   witness: string | null;
+  requiresApproval: boolean;
+  approvedAt: string | null;
   witnessCheers: number;
   goal: Goal;
   pledges: Pledge[];
@@ -108,6 +111,8 @@ export interface DeclarationSummary extends Omit<
 > {
   goalProgress: number;
   goalAchieved: boolean;
+  verified: boolean;
+  confirmed: boolean;
   goalAchievedAt: string | null;
   daysLeft: number | null;
   deadlinePassed: boolean;
@@ -151,6 +156,7 @@ export interface DeclarationList {
 }
 export type ActivityEvent =
   | { type: 'created' | 'goal' }
+  | { type: 'approved'; witness: string }
   | { type: 'report'; body: string }
   | { type: 'checkin'; completed: boolean }
   | ({ type: 'pledge' } & Omit<Pledge, 'at'>)

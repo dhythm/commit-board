@@ -7,7 +7,7 @@ import { achievedPeriodStart } from '../board-format';
 export default function GalleryPage() {
   const { board } = useBoard();
   const visible = (board?.declarations ?? [])
-    .filter((record) => record.visibility === 'public' && record.goalAchieved)
+    .filter((record) => record.visibility === 'public' && record.confirmed)
     .sort(
       (first, second) =>
         achievedPeriodStart(second) - achievedPeriodStart(first),

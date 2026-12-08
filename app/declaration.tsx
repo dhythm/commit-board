@@ -26,7 +26,7 @@ export type Act = (
     | [action: 'witness', data: WitnessInput, message?: string]
     | [action: 'witness-cheer', data: { comment?: string }, message?: string]
     | [
-        action: 'cheer' | 'checkin' | 'watch',
+        action: 'cheer' | 'checkin' | 'watch' | 'approve',
         data: Record<string, never>,
         message?: string,
       ]
@@ -119,6 +119,7 @@ function Chips({ record, detail }: RecordProps & { detail?: boolean }) {
       </div>
       <div className="badges">
         <DeadlineChip record={record} detail={detail} />
+        {record.goalAchieved && !record.verified && <span>検収待ち</span>}
         {record.visibility !== 'public' && (
           <span>{visibilityLabels[record.visibility]}</span>
         )}
@@ -145,13 +146,12 @@ function Goal({
   const unit = consecutive ? modes[record.cadence].unit : '回';
   const target = record.goal.value;
   const received = record.rewardState === 'received';
-  let state = record.goalAchieved ? 'ゴール達成' : '';
-  if (detail)
-    state = record.goalAchieved
-      ? `達成済み（${record.goalAchievedAt}）`
-      : `あと${target - record.goalProgress}${unit}で達成`;
-  if (gallery)
-    state = `${type}${target}${unit}を達成（${record.goalAchievedAt}）`;
+  let state = `あと${target - record.goalProgress}${unit}でゴール到達`;
+  if (record.confirmed) {
+    state = '達成済み';
+    if (detail || gallery)
+      state += `（${record.approvedAt ?? record.goalAchievedAt}）`;
+  } else if (record.goalAchieved) state = 'ゴール到達・証人の検収待ち';
 
   async function pledge(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -181,7 +181,7 @@ function Goal({
   }
 
   return (
-    <div className={`goal${record.goalAchieved ? ' achieved' : ''}`}>
+    <div className={`goal${record.confirmed ? ' achieved' : ''}`}>
       <label className="goal-label">
         <span className="goal-progress">
           ゴール：{type} {record.goalProgress}/{target}
@@ -357,7 +357,7 @@ export function Card({
   const href = `/declarations/${encodeURIComponent(record.id)}`;
   return (
     <article
-      className={`card ${record.cadence}${record.currentPeriodDone ? ' complete' : ''}${record.goalAchieved ? ' achieved' : ''}`}
+      className={`card ${record.cadence}${record.currentPeriodDone ? ' complete' : ''}${record.confirmed ? ' achieved' : ''}`}
       style={{ '--size': mode.size } as React.CSSProperties}
       onClick={(event) => {
         if (
@@ -367,7 +367,7 @@ export function Card({
           router.push(href);
       }}
     >
-      {record.goalAchieved && (
+      {record.confirmed && (
         <span className="mangan" aria-hidden="true">
           満願
         </span>
@@ -488,7 +488,7 @@ export function DetailView({
   }
   return (
     <div className="detail-body">
-      {record.goalAchieved && (
+      {record.confirmed && (
         <span className="mangan" aria-hidden="true">
           満願
         </span>
@@ -745,6 +745,35 @@ export function DetailView({
             証人として応援
           </button>
         </form>
+        {record.requiresApproval && (
+          <section aria-labelledby="approval-title">
+            <h4 id="approval-title">証人の検収</h4>
+            <p>
+              {record.approvedAt ? (
+                <>
+                  検収済み（
+                  <time dateTime={record.approvedAt}>{record.approvedAt}</time>
+                  ）
+                </>
+              ) : record.goalAchieved ? (
+                '検収待ち'
+              ) : (
+                'ゴール到達後に検収できます'
+              )}
+            </p>
+            {record.goalAchieved && !record.verified && (
+              <>
+                <p>検収すると達成が確定します。取り消しはできません。</p>
+                <button
+                  type="button"
+                  onClick={() => act(id, 'approve', {}, '達成を検収しました。')}
+                >
+                  証人として検収する
+                </button>
+              </>
+            )}
+          </section>
+        )}
         {record.witnessComments.length > 0 && (
           <>
             <h4>証人からの応援コメント</h4>

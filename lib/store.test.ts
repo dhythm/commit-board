@@ -12,6 +12,7 @@ import {
   addWitnessCheer,
   advanceClock,
   answerQuestion,
+  approve,
   askQuestion,
   createDeclaration,
   getActivity,
@@ -50,6 +51,76 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('証人による検収', () => {
+  it('検収モードでは証人を省略・解除できない', async () => {
+    for (const witness of [undefined, '　'])
+      await expect(create({ requiresApproval: true, witness })).rejects.toThrow(
+        '検収モードには証人の設定が必要です',
+      );
+    const { id } = await create({ requiresApproval: true, witness: 'ハル' });
+    await expect(setWitness(id, { witness: null })).rejects.toThrow(
+      InvalidInput,
+    );
+  });
+
+  it('ゴール到達では応援を保留し、締切後も一度だけ検収して達成を確定できる', async () => {
+    const { id } = await create({
+      requiresApproval: true,
+      witness: 'ハル',
+      goalValue: 1,
+      deadline: '2021-01-01',
+    });
+    await addPledge(id, { supporter: 'アキ', amount: 500 });
+    await expect(approve(id)).rejects.toThrow('ゴール到達前');
+    const { achievedCount } = await getStats();
+    expect(await addCheckin(id)).toMatchObject({
+      goalAchieved: true,
+      verified: false,
+      confirmed: false,
+      rewardState: 'escrow',
+      approvedAt: null,
+    });
+    expect((await getStats()).achievedCount).toBe(achievedCount);
+    const { now } = await advanceClock(2);
+    expect(await getDeclaration(id)).toMatchObject({
+      daysLeft: -2,
+      confirmed: false,
+      rewardState: 'escrow',
+    });
+    await approve(id);
+    await expect(approve(id)).rejects.toThrow('すでに検収済み');
+    expect(await getDeclaration(id)).toMatchObject({
+      verified: true,
+      confirmed: true,
+      rewardState: 'received',
+      approvedAt: now,
+    });
+    expect((await getStats()).achievedCount).toBe(achievedCount + 1);
+    expect(
+      (await getActivity()).activity.filter(
+        (event) => event.declarationId === id && event.type === 'approved',
+      ),
+    ).toMatchObject([{ witness: 'ハル', at: now }]);
+  });
+
+  it('通常モードでは検収できず、ゴール到達で達成が確定する', async () => {
+    const record = await create({ goalValue: 1 });
+    expect(record).toMatchObject({
+      requiresApproval: false,
+      verified: true,
+      confirmed: false,
+    });
+    expect(await addCheckin(record.id)).toMatchObject({
+      confirmed: true,
+      rewardState: 'received',
+      approvedAt: null,
+    });
+    await expect(approve(record.id)).rejects.toThrow(
+      '検収モードではありません',
+    );
+  });
+});
 
 describe('ゴールの締切', () => {
   it('締切がない宣言は残日数を持たず、シードの1件だけが14日後に締切を迎える', async () => {

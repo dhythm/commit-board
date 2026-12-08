@@ -19,6 +19,9 @@ async function connect() {
       await tx.execute(
         sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS deadline text`,
       );
+      await tx.execute(sql`ALTER TABLE declarations
+        ADD COLUMN IF NOT EXISTS requires_approval boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS approved_at text`);
       await tx.execute(
         sql`ALTER TABLE pledges ADD COLUMN IF NOT EXISTS comment text`,
       );

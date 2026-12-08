@@ -237,6 +237,8 @@ export function generateSeed(
         checkins,
         cheers,
         witness,
+        requiresApproval: false,
+        approvedAt: null,
         witnessCheers,
         goal: { type, value },
         pledges,

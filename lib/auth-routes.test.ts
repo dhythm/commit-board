@@ -35,6 +35,7 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
     'pledge',
     'witness',
     'witness-cheer',
+    'approve',
     'visibility',
     'report',
     'question',

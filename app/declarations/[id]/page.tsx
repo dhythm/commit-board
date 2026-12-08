@@ -54,7 +54,7 @@ function Declaration({ id }: { id: string }) {
   return (
     <section
       id="detail"
-      className={`detail-page${record.currentPeriodDone ? ' complete' : ''}${record.goalAchieved ? ' achieved' : ''}`}
+      className={`detail-page${record.currentPeriodDone ? ' complete' : ''}${record.confirmed ? ' achieved' : ''}`}
       data-id={id}
       data-cadence={record.cadence}
       aria-labelledby="detail-title"

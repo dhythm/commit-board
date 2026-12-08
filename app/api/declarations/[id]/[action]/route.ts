@@ -28,6 +28,8 @@ export function POST(
         return store.addCheckin(id);
       case 'cheer':
         return store.addCheer(id);
+      case 'approve':
+        return store.approve(id);
       case 'pledge':
         return store.addPledge(id, await readBody(request));
       case 'witness':

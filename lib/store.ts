@@ -5,6 +5,7 @@ import { getDb } from './db/client';
 import { InvalidInput } from './errors';
 import {
   readActivity,
+  recordApproval,
   readRecords,
   readUnanswered,
   readWitnessComments,
@@ -204,7 +205,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
       declarations: summaries,
     };
     for (const summary of summaries) {
-      if (summary.goalAchieved) profile.achievedCount++;
+      if (summary.confirmed) profile.achievedCount++;
       if (summary.streak > 0) profile.activeCount++;
       profile.longestStreak = Math.max(
         profile.longestStreak,
@@ -263,10 +264,10 @@ export async function getStats() {
     total,
     cheers,
     pledgeTotal,
-    goalAchieved,
+    confirmed,
   } of records) {
     stats.totalPledged += pledgeTotal;
-    if (goalAchieved) stats.achievedCount++;
+    if (confirmed) stats.achievedCount++;
     if (currentPeriodDone) stats.currentPeriodDone++;
     if (streak > 0) stats.activeStreaks++;
     if (!stats.topStreak || streak > stats.topStreak.streak)
@@ -363,7 +364,13 @@ export async function createDeclaration(
     goalValue = defaultGoals[cadence],
     tags = [],
     visibility = 'public',
+    requiresApproval = false,
   } = input;
+  if (typeof requiresApproval !== 'boolean')
+    throw new InvalidInput('検収モードの指定を確認してください。');
+  const witness = witnessName(input.witness);
+  if (requiresApproval && !witness)
+    throw new InvalidInput('検収モードには証人の設定が必要です');
   if (
     !Array.isArray(tags) ||
     tags.length > 3 ||
@@ -412,7 +419,9 @@ export async function createDeclaration(
       checkins: [],
       cheers: 0,
       tags: [...tags],
-      witness: witnessName(input.witness),
+      witness,
+      requiresApproval,
+      approvedAt: null,
       witnessCheers: 0,
       goal: { type: goalType, value: goalValue },
       pledges: [],
@@ -561,11 +570,26 @@ export async function addCheer(id: string) {
 export async function setWitness(id: string, input: Raw<WitnessInput>) {
   return withRecord(id, async (db, record, now) => {
     record.witness = witnessName(input?.witness);
+    if (record.requiresApproval && !record.witness)
+      throw new InvalidInput('検収モードには証人の設定が必要です');
     await db
       .update(declarations)
       .set({ witness: record.witness })
       .where(eq(declarations.id, id));
     return describe(record, now);
+  });
+}
+export async function approve(id: string) {
+  return withRecord(id, async (db, record, now) => {
+    if (!record.requiresApproval)
+      throw new InvalidInput('この宣言は検収モードではありません');
+    if (record.approvedAt !== null)
+      throw new InvalidInput('すでに検収済みです');
+    if (!describe(record, now).goalAchieved)
+      throw new InvalidInput('ゴール到達前は検収できません');
+    if (!record.witness) throw new InvalidInput('証人が設定されていません');
+    await recordApproval(db, record, now, record.witness);
+    return describe({ ...record, approvedAt: now }, now);
   });
 }
 function supportComment(value: unknown) {

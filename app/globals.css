@@ -43,7 +43,7 @@ fieldset { border: 0; padding: 0; min-width: 0; }
 legend { padding: 0; }
 .field { display: grid; gap: 6px; align-content: start; font-size: 12px; font-weight: 700; color: var(--nezumi); }
 .field input, .field select { color: var(--sumi); font-weight: 400; }
-.compose-visibility { grid-column: 1 / -1; }
+.compose-visibility, .approval-option { grid-column: 1 / -1; }
 .visibility-panel { display: grid; gap: 8px; }
 .primary { min-height: 44px; padding-inline: 18px; border-radius: 6px; background: var(--sumi); color: var(--paper); }
 .primary:hover { background: #000; }
