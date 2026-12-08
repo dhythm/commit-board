@@ -1,0 +1,8 @@
+{
+  "project": [
+    "app/**/*.{ts,tsx}",
+    "lib/**/*.ts",
+    "*.{ts,mjs}",
+    "!next-env.d.ts"
+  ]
+}

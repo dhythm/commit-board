@@ -4,13 +4,15 @@
 
 ## 起動
 
-Node.js 22 以降を推奨します。DB や外部サービスは不要です。
+開発・テストには Node.js 24 を推奨します。DB や外部サービスは不要です。
 
 ```sh
 npm install
 npm run build
 npm start
 ```
+
+品質チェックは `npm run check`（型検査・ESLint・Prettier・knip・Vitest）で実行します。単体テストだけなら `npm test`、整形する場合は `npm run format` を使ってください。
 
 ブラウザで `http://localhost:3001` を開いてください。開発時はビルドと起動の代わりに `npm run dev` を使えます。どちらも既定ポートは 3001 で、`PORT=4000 npm start` のように環境変数で変更できます。
 
@@ -73,18 +75,20 @@ npm start
 
 | ファイル | 役割 |
 | --- | --- |
-| `app/layout.jsx` | Next.js App Router の共通レイアウト、フォント読み込み、SVG シンボル |
-| `app/page.jsx` | API 通信、ビューの切り替え、フォーム・カード・詳細の操作 |
-| `app/board-sections.jsx` / `app/declaration.jsx` | ヘッダー・宣言書フォーム・統計・フィード、宣言カードと詳細ダイアログ |
+| `app/layout.tsx` | Next.js App Router の共通レイアウト、フォント読み込み、SVG シンボル |
+| `app/page.tsx` | API 通信、ビューの切り替え、フォーム・カード・詳細の操作 |
+| `app/board-sections.tsx` / `app/declaration.tsx` | ヘッダー・宣言書フォーム・統計・フィード、宣言カードと詳細ダイアログ |
 | `app/globals.css` | 「板・紙・墨・朱」のデザイントークン、レスポンシブレイアウト（詳細は `DESIGN.md`） |
-| `app/api/` / `lib/api.js` | REST API の Route Handlers と共通の JSON 入出力処理 |
-| `lib/store.js` | 宣言の読み書き、論理時計、周期キー、ストリークと履歴の計算 |
-| `lib/seed.js` | 論理日付に応じたサンプル生成 |
+| `app/api/` / `lib/api.ts` | REST API の Route Handlers と共通の JSON 入出力処理 |
+| `lib/store.ts` | 宣言の読み書き、論理時計、周期キー、ストリークと履歴の計算 |
+| `lib/seed.ts` | 論理日付に応じたサンプル生成 |
+| `lib/types.ts` | 宣言・応援・履歴・統計・API 入力の共有型 |
+| `lib/store.test.ts` | 時計を固定して store の公開 API を検証する単体テスト |
 | `package.json` | Next.js・React の依存関係と開発・ビルド・起動スクリプト |
 
 ## モックからDBへ
 
-store の実装は `lib/store.js` の1モジュールに分離しており、DB 化はこのファイルの差し替えで行います。現行のインメモリ状態は `globalThis` 上のシングルトンで、同一 Node.js プロセス内の Route Handlers が共有します。複数プロセス間では共有されません。
+store の実装は `lib/store.ts` の1モジュールに分離しており、DB 化はこのファイルの差し替えで行います。現行のインメモリ状態は `globalThis` 上のシングルトンで、同一 Node.js プロセス内の Route Handlers が共有します。複数プロセス間では共有されません。
 
 APIハンドラは `listDeclarations` / `getDeclaration` / `getStats` / `getActivity` / `createDeclaration` / `addCheckin` / `addCheer` / `setWitness` / `addWitnessCheer` / `addPledge` / `getClock` / `advanceClock` / `resetAll` のインターフェースに依存し、配列や周期の内部表現には触れません。DB版では入出力を保ったまま保存処理を置き換え、非同期化した関数はハンドラで `await` します。周期ごとのカウンターを使う場合は、上限判定と加算を不可分な操作にして、同時チェックインでも目標を超えないようにします。
 

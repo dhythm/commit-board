@@ -1,3 +1,9 @@
+## 2026-12-08 — TypeScript 化と品質チェック
+
+- 画面・Route Handlers・インメモリ store を strict TypeScript に移行し、ドメイン型を `lib/types.ts` に集約しました。API とデザインは変更していません。
+- ESLint、Prettier、knip、Vitest を導入し、時計・達成履歴・応援・証人・統計の回帰テストを追加しました。
+- この環境では Next.js の CLI 型検査が `tsc --showConfig` の出力を取得できないため、本番ビルドには TypeScript 6 のコンパイラ API を使います。`npm run typecheck` は独立して `tsc --noEmit` を実行します。
+
 ## 2026-12-08 — 画面デザインを刷新
 
 - 「掲示板に貼り出した宣言と、やった日に押すハンコ」を世界観に、画面全体のデザインを作り直しました。考え方は `DESIGN.md` にまとめています。

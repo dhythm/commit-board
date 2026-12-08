@@ -1,0 +1,119 @@
+export const TAGS = Object.freeze([
+  '運動',
+  '学習',
+  '仕事',
+  '生活',
+  '健康',
+  '創作',
+  '家族',
+  'その他',
+] as const);
+export type Tag = (typeof TAGS)[number];
+export type Cadence = 'daily' | 'weekly' | 'monthly';
+export type GoalType = 'streak' | 'total';
+export interface Goal {
+  type: GoalType;
+  value: number;
+}
+export interface PledgeInput {
+  supporter: string;
+  amount: number;
+}
+export interface Pledge extends PledgeInput {
+  at: string;
+}
+export interface WitnessInput {
+  witness?: string | null;
+}
+export interface CreateDeclarationInput extends WitnessInput {
+  author: string;
+  text: string;
+  cadence: Cadence;
+  target?: number;
+  tags?: Tag[];
+  goalType?: GoalType;
+  goalValue?: number;
+}
+export interface DeclarationRecord {
+  id: string;
+  author: string;
+  text: string;
+  cadence: Cadence;
+  target: number;
+  createdAt: string;
+  checkins: string[];
+  cheers: number;
+  tags: Tag[];
+  witness: string | null;
+  witnessCheers: number;
+  goal: Goal;
+  pledges: Pledge[];
+}
+export interface HistoryCell {
+  key: string;
+  count: number;
+  partial: boolean;
+  done: boolean;
+  isCurrent: boolean;
+}
+export interface Badge {
+  id: string;
+  label: string;
+}
+export interface DeclarationSummary extends Omit<DeclarationRecord, 'pledges'> {
+  goalProgress: number;
+  goalAchieved: boolean;
+  goalAchievedAt: string | null;
+  rewardState: 'received' | 'escrow';
+  pledgeTotal: number;
+  pledgeCount: number;
+  supporterCount: number;
+  currentPeriodKey: string;
+  currentPeriodCount: number;
+  currentPeriodDone: boolean;
+  streak: number;
+  total: number;
+  history: HistoryCell[];
+  longestStreak: number;
+  achievementRate: number;
+  badges: Badge[];
+}
+export interface DeclarationDetail extends DeclarationSummary {
+  fullHistory: HistoryCell[];
+  pledges: Pledge[];
+}
+export interface DeclarationList {
+  now: string;
+  availableTags: readonly Tag[];
+  declarations: DeclarationSummary[];
+}
+export type ActivityEvent =
+  | { type: 'created' | 'goal' }
+  | { type: 'checkin'; completed: boolean }
+  | ({ type: 'pledge' } & PledgeInput)
+  | { type: 'witness'; witness: string };
+export type ActivityEntry = ActivityEvent & {
+  at: string;
+  seq: number;
+  declarationId: string;
+  author: string;
+  text: string;
+};
+export interface Stats {
+  now: string;
+  totalDeclarations: number;
+  currentPeriodDone: number;
+  currentPeriodRate: number;
+  activeStreaks: number;
+  topStreak: Pick<
+    DeclarationSummary,
+    'author' | 'text' | 'streak' | 'cadence'
+  > | null;
+  totalCheckins: number;
+  totalCheers: number;
+  totalPledged: number;
+  achievedCount: number;
+  streakDistribution: { label: string; count: number }[];
+  perfectThisWeek: number;
+  perfectThisMonth: number;
+}

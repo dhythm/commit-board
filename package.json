@@ -1,9 +1,17 @@
 {
   "name": "commit-board",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev -p ${PORT:-3001}",
     "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write '{app,lib}/**/*.{ts,tsx}' '*.{mjs,json}' vitest.config.ts '!package-lock.json'",
+    "format:check": "prettier --check '{app,lib}/**/*.{ts,tsx}' '*.{mjs,json}' vitest.config.ts '!package-lock.json'",
+    "knip": "knip",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run knip && npm test",
     "start": "next start -p ${PORT:-3001}"
   },
   "dependencies": {
@@ -12,5 +20,16 @@
     "next": "latest",
     "react": "latest",
     "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "knip": "^6.53.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   }
 }
