@@ -7,10 +7,11 @@
     "build": "next build",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
-    "format": "prettier --write '{app,lib}/**/*.{ts,tsx}' '*.{mjs,json}' vitest.config.ts '!package-lock.json'",
-    "format:check": "prettier --check '{app,lib}/**/*.{ts,tsx}' '*.{mjs,json}' vitest.config.ts '!package-lock.json'",
+    "format": "prettier --write '{app,lib,e2e}/**/*.{ts,tsx}' '*.{mjs,json}' '*.config.ts' '!package-lock.json'",
+    "format:check": "prettier --check '{app,lib,e2e}/**/*.{ts,tsx}' '*.{mjs,json}' '*.config.ts' '!package-lock.json'",
     "knip": "knip",
     "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run knip && npm test",
     "start": "next start -p ${PORT:-3001}"
   },

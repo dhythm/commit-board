@@ -1,5 +1,7 @@
 node_modules/
 .pglite/
+.pglite-e2e/
+test-results/
 .next/
 out/
 next-env.d.ts
