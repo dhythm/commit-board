@@ -1,4 +1,9 @@
-import type { DeclarationSummary } from '../lib/types';
+import type { DeclarationSummary, Visibility } from '../lib/types';
+export const visibilityLabels = {
+  public: '全員に公開',
+  limited: '限定公開',
+  private: '自分のみ',
+} satisfies Record<Visibility, string>;
 export const modes = {
   daily: {
     label: '毎日',

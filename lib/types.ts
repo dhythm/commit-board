@@ -9,6 +9,7 @@ export const TAGS = Object.freeze([
   'その他',
 ] as const);
 export type Tag = (typeof TAGS)[number];
+export type Visibility = 'public' | 'limited' | 'private';
 export type Cadence = 'daily' | 'weekly' | 'monthly';
 export type GoalType = 'streak' | 'total';
 export interface Goal {
@@ -26,6 +27,7 @@ export interface WitnessInput {
   witness?: string | null;
 }
 export interface CreateDeclarationInput extends WitnessInput {
+  visibility?: Visibility;
   author: string;
   text: string;
   cadence: Cadence;
@@ -35,6 +37,7 @@ export interface CreateDeclarationInput extends WitnessInput {
   goalValue?: number;
 }
 export interface DeclarationRecord {
+  visibility: Visibility;
   id: string;
   author: string;
   text: string;
@@ -83,6 +86,7 @@ export interface DeclarationDetail extends DeclarationSummary {
   pledges: Pledge[];
 }
 export interface DeclarationList {
+  authors: string[];
   now: string;
   availableTags: readonly Tag[];
   declarations: DeclarationSummary[];

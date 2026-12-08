@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { modes, yen } from './board-format';
+import { modes, visibilityLabels, yen } from './board-format';
 
 import type {
   Cadence,
   DeclarationSummary,
   DeclarationDetail,
   PledgeInput,
+  Visibility,
   WitnessInput,
 } from '../lib/types';
 export type Act = (
   id: string,
   ...args:
     | [action: 'pledge', data: PledgeInput, message?: string]
+    | [action: 'visibility', data: { visibility: Visibility }, message?: string]
     | [action: 'witness', data: WitnessInput, message?: string]
     | [
         action: 'cheer' | 'checkin' | 'witness-cheer',
@@ -58,6 +60,9 @@ function Chips({ record }: RecordProps) {
         ))}
       </div>
       <div className="badges">
+        {record.visibility !== 'public' && (
+          <span>{visibilityLabels[record.visibility]}</span>
+        )}
         {record.badges.slice(0, 3).map((badge) => (
           <span key={badge.label}>{badge.label}</span>
         ))}
@@ -341,6 +346,7 @@ export function Card({
 }
 
 export function Detail({
+  notify,
   record,
   dialog,
   onClose,
@@ -353,8 +359,12 @@ export function Detail({
   onClose: () => void;
   act: Act;
   notice: React.ReactNode;
+  notify: (message: string) => void;
 }) {
   const id = record?.id;
+  const shareLink = id
+    ? `${window.location.origin}/?d=${encodeURIComponent(id)}`
+    : '';
   const witnessCheer = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (id && dialog.current && !dialog.current.open) {
@@ -445,6 +455,50 @@ export function Detail({
           <History record={record} detail stamped={stamped} />
           <Actions record={record} act={act} detail />
           <Goal record={record} detail act={act} />
+          <section className="witness-panel visibility-panel">
+            <h3>公開範囲</h3>
+            <label className="field">
+              現在の公開範囲
+              <select
+                value={record.visibility}
+                onChange={(event) =>
+                  act(
+                    record.id,
+                    'visibility',
+                    { visibility: event.target.value as Visibility },
+                    '公開範囲を変更しました。',
+                  )
+                }
+              >
+                {Object.entries(visibilityLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              共有リンク
+              <input readOnly value={shareLink} />
+            </label>
+            {record.visibility === 'limited' && (
+              <p>このリンクを知っている人は見られます。</p>
+            )}
+            <button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(shareLink);
+                  notify('共有リンクをコピーしました。');
+                } catch {
+                  notify(
+                    'コピーできませんでした。共有リンク欄からコピーしてください。',
+                  );
+                }
+              }}
+            >
+              共有リンクをコピー
+            </button>
+          </section>
           <section className="witness-panel">
             <h3>証人（モック）</h3>
             <form

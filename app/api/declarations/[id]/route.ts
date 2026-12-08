@@ -7,5 +7,6 @@ export function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  return respond(async () => getDeclaration((await params).id));
+  const viewer = new URL(request.url).searchParams.get('viewer') ?? undefined;
+  return respond(async () => getDeclaration((await params).id, viewer));
 }

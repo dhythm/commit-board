@@ -21,7 +21,11 @@ import type {
   Stats,
   Tag,
 } from '../lib/types';
-type Board = DeclarationList & { stats: Stats; entries: ActivityEntry[] };
+type Board = DeclarationList & {
+  viewer: string;
+  stats: Stats;
+  entries: ActivityEntry[];
+};
 const views = {
   all: 'みんなの宣言',
   gallery: '達成ギャラリー',
@@ -67,20 +71,40 @@ async function api<Result = unknown>(
   return response.json();
 }
 
-async function fetchBoard(signal?: AbortSignal): Promise<Board> {
+function viewerQuery(viewer: string) {
+  return viewer ? `?viewer=${encodeURIComponent(viewer)}` : '';
+}
+
+function fetchDetail(id: string, viewer: string, signal?: AbortSignal) {
+  return api<DeclarationDetail>(
+    `declarations/${encodeURIComponent(id)}${viewerQuery(viewer)}`,
+    undefined,
+    signal,
+  );
+}
+
+async function fetchBoard(
+  viewer: string,
+  signal?: AbortSignal,
+): Promise<Board> {
   const [data, stats, feed] = await Promise.all([
-    api<DeclarationList>('declarations', undefined, signal),
+    api<DeclarationList>(
+      `declarations${viewerQuery(viewer)}`,
+      undefined,
+      signal,
+    ),
     api<Stats>('stats', undefined, signal),
     api<{ activity: ActivityEntry[] }>('activity', undefined, signal),
   ]);
-  return { ...data, stats, entries: feed.activity };
+  return { ...data, viewer, stats, entries: feed.activity };
 }
 
 export default function Page() {
   const [board, setBoard] = useState<Board | null>(null);
   const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const locked = useRef(true);
+  const [mutating, setMutating] = useState(false);
+  const locked = useRef(false);
+  const deepLinkHandled = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [detail, setDetail] = useState<DeclarationDetail | null>(null);
@@ -93,6 +117,7 @@ export default function Page() {
   );
   const [view, setView] = useState<keyof typeof views>('all');
   const [author, setAuthor] = useState('');
+  const busy = mutating || (!failed && board?.viewer !== author);
   const [filter, setFilter] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [order, setOrder] = useState<keyof typeof orders>('streak');
@@ -111,13 +136,14 @@ export default function Page() {
     setBoard(data);
     setFailed(false);
     setAuthor((previous) =>
-      data.declarations.some((record) => record.author === previous)
-        ? previous
-        : (data.declarations[0]?.author ?? ''),
+      data.authors.includes(previous) ? previous : (data.authors[0] ?? ''),
     );
     setTagFilter((previous) =>
       previous &&
-      data.declarations.some((record) => record.tags.includes(previous))
+      data.declarations.some(
+        (record) =>
+          record.visibility === 'public' && record.tags.includes(previous),
+      )
         ? previous
         : '',
     );
@@ -125,9 +151,31 @@ export default function Page() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchBoard(controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) applyBoard(data);
+    fetchBoard(author, controller.signal)
+      .then(async (data) => {
+        if (controller.signal.aborted) return;
+        if (!author && data.authors.length) {
+          setAuthor(data.authors[0]);
+          return;
+        }
+        const id = new URLSearchParams(window.location.search).get('d');
+        if (!deepLinkHandled.current && id) {
+          try {
+            const record = await fetchDetail(id, author, controller.signal);
+            if (!controller.signal.aborted) setDetail(record);
+          } catch (error) {
+            if (!controller.signal.aborted)
+              notify(
+                error instanceof Error
+                  ? error.message
+                  : '宣言を開けませんでした。',
+              );
+          }
+        }
+        if (!controller.signal.aborted) {
+          deepLinkHandled.current = true;
+          applyBoard(data);
+        }
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -136,27 +184,22 @@ export default function Page() {
             error instanceof Error ? error.message : '通信に失敗しました。',
           );
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          locked.current = false;
-          setBusy(false);
-        }
       });
     return () => {
       controller.abort();
-      clearTimeout(noticeTimer.current);
     };
-  }, [applyBoard, notify]);
+  }, [author, applyBoard, notify]);
+
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   async function load() {
-    applyBoard(await fetchBoard());
+    applyBoard(await fetchBoard(author));
   }
 
   async function mutate(operation: () => Promise<void>) {
-    if (locked.current) return false;
+    if (busy || locked.current) return false;
     locked.current = true;
-    setBusy(true);
+    setMutating(true);
     try {
       await operation();
       return true;
@@ -165,7 +208,7 @@ export default function Page() {
       return false;
     } finally {
       locked.current = false;
-      setBusy(false);
+      setMutating(false);
     }
   }
 
@@ -174,8 +217,15 @@ export default function Page() {
       await api(`declarations/${id}/${action}`, data);
       await load();
       if (action === 'checkin') setStamped({ id, at: Date.now() });
-      if (dialog.current?.open) {
-        const updated = await api<DeclarationDetail>(`declarations/${id}`);
+      if (
+        dialog.current?.open &&
+        action === 'visibility' &&
+        data.visibility === 'private' &&
+        detail?.author !== author
+      ) {
+        dialog.current.close();
+      } else if (dialog.current?.open) {
+        const updated = await fetchDetail(id, author);
         if (dialog.current?.open) setDetail(updated);
       }
       if (message) notify(message);
@@ -184,7 +234,7 @@ export default function Page() {
 
   function open(id: string, button: HTMLButtonElement | null) {
     mutate(async () => {
-      const record = await api<DeclarationDetail>(`declarations/${id}`);
+      const record = await fetchDetail(id, author);
       trigger.current = button;
       setNotice((previous) => (previous?.detail ? null : previous));
       setDetail(record);
@@ -203,7 +253,11 @@ export default function Page() {
       await api('declarations', input);
       clearFilters('new');
       await load();
-      notify('新しい宣言を公開しました。');
+      notify(
+        input.visibility === 'public'
+          ? '新しい宣言を公開しました。'
+          : '新しい宣言を保存しました。',
+      );
     });
   }
 
@@ -232,12 +286,15 @@ export default function Page() {
 
   const records = board?.declarations ?? [];
   const tags = board?.availableTags ?? [];
-  const authors = [...new Set(records.map((record) => record.author))];
+  const authors = board?.authors ?? [];
+  const publicRecords = records.filter(
+    (record) => record.visibility === 'public',
+  );
   const mine = records.filter((record) => record.author === author);
-  const usedTags = new Set(records.flatMap((record) => record.tags));
+  const usedTags = new Set(publicRecords.flatMap((record) => record.tags));
   let visible, empty;
   if (view === 'gallery') {
-    visible = records
+    visible = publicRecords
       .filter((record) => record.goalAchieved)
       .sort(
         (first, second) =>
@@ -249,7 +306,7 @@ export default function Page() {
     empty = 'この宣言者の宣言はまだありません。';
   } else {
     const query = keyword.trim().toLowerCase();
-    visible = records.filter(
+    visible = publicRecords.filter(
       (record) =>
         (filter === 'all' || record.cadence === filter) &&
         (!tagFilter || record.tags.includes(tagFilter)) &&
@@ -309,9 +366,13 @@ export default function Page() {
               ))}
             </div>
             <MyBoard
+              busy={busy}
               authors={authors}
               author={author}
-              selectAuthor={setAuthor}
+              selectAuthor={(name) => {
+                setFailed(false);
+                setAuthor(name);
+              }}
               mine={mine}
               hidden={view !== 'mine'}
             />
@@ -421,6 +482,7 @@ export default function Page() {
         {!notice?.detail && notice?.message}
       </div>
       <Detail
+        notify={notify}
         record={detail}
         dialog={dialog}
         act={act}

@@ -1,4 +1,10 @@
-import type { Cadence, DeclarationRecord, Tag, Goal } from './types';
+import type {
+  Cadence,
+  DeclarationRecord,
+  Tag,
+  Goal,
+  Visibility,
+} from './types';
 type Example = [
   author: string,
   text: string,
@@ -14,6 +20,7 @@ type Example = [
   value: Goal['value'],
   witness?: string,
   witnessCheers?: number,
+  visibility?: Visibility,
 ];
 const examples: Example[] = [
   [
@@ -92,7 +99,23 @@ const examples: Example[] = [
     'ソラ',
     2,
   ],
-  ['タクミ', '体重を測る', ['健康'], 'daily', 1, 65, 9, 1, 5, 21, 'total', 100],
+  [
+    'タクミ',
+    '体重を測る',
+    ['健康'],
+    'daily',
+    1,
+    65,
+    9,
+    1,
+    5,
+    21,
+    'total',
+    100,
+    undefined,
+    undefined,
+    'private',
+  ],
   [
     'ナナ',
     '週次レビューを書く',
@@ -106,6 +129,9 @@ const examples: Example[] = [
     2,
     'streak',
     4,
+    undefined,
+    undefined,
+    'limited',
   ],
   [
     'ショウ',
@@ -120,6 +146,9 @@ const examples: Example[] = [
     7,
     'streak',
     6,
+    undefined,
+    undefined,
+    'limited',
   ],
   [
     'エリ',
@@ -162,6 +191,7 @@ export function generateSeed(
         value,
         witness = null,
         witnessCheers = 0,
+        visibility = 'public',
       ],
       index,
     ) => {
@@ -185,6 +215,7 @@ export function generateSeed(
       }));
       return {
         id: `seed-${index + 1}`,
+        visibility,
         author,
         text,
         tags: [...tags],

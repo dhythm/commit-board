@@ -10,6 +10,9 @@ async function connect() {
   );
   try {
     await client.exec(createTables);
+    await client.exec(
+      "ALTER TABLE declarations ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'public'",
+    );
     const db = drizzle(client);
     await db.transaction(async (tx) => {
       if (

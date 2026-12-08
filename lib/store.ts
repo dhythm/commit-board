@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, getTableColumns, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { readRecords, insertRecord, seedDatabase } from './db/records';
@@ -21,6 +21,7 @@ export { TAGS };
 type Raw<Input> = { [Key in keyof Input]?: unknown };
 const maxTargets = { daily: 3, weekly: 7, monthly: 30 };
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
+const isPublic = eq(declarations.visibility, 'public');
 export class InvalidInput extends Error {}
 
 async function transaction<Result>(
@@ -51,22 +52,35 @@ async function withRecord<Result>(
   ) => Promise<Result> | Result,
 ) {
   return transaction(async (db) => {
-    const [record] = await readRecords(db, id);
+    const [record] = await readRecords(db, eq(declarations.id, id));
     return record ? operation(db, record, await readClock(db)) : null;
   });
 }
-export async function getDeclaration(id: string) {
-  return withRecord(id, (db, record, now) => describe(record, now, true));
+export async function getDeclaration(id: string, viewer?: string) {
+  return withRecord(id, (db, record, now) =>
+    record.visibility === 'private' && record.author !== viewer
+      ? null
+      : describe(record, now, true),
+  );
 }
-export async function listDeclarations(): Promise<DeclarationList> {
+export async function listDeclarations(
+  viewer?: string,
+): Promise<DeclarationList> {
   return transaction(async (db) => {
     const now = await readClock(db);
+    const authors = await db
+      .select({ author: declarations.author })
+      .from(declarations)
+      .orderBy(desc(declarations.position));
+    const records = await readRecords(
+      db,
+      (viewer && or(isPublic, eq(declarations.author, viewer))) || isPublic,
+    );
     return {
       now,
+      authors: [...new Set(authors.map((row) => row.author))],
       availableTags: TAGS,
-      declarations: (await readRecords(db)).map((record) =>
-        describe(record, now),
-      ),
+      declarations: records.map((record) => describe(record, now)),
     };
   });
 }
@@ -76,8 +90,10 @@ export async function getActivity(limit: number | string = 30) {
   return transaction(async (db) => {
     const now = await readClock(db);
     const rows = await db
-      .select()
+      .select(getTableColumns(activity))
       .from(activity)
+      .innerJoin(declarations, eq(activity.declarationId, declarations.id))
+      .where(isPublic)
       .orderBy(desc(activity.seq))
       .limit(count);
     return {
@@ -107,7 +123,13 @@ export async function getActivity(limit: number | string = 30) {
   });
 }
 export async function getStats() {
-  const { now, declarations: records } = await listDeclarations();
+  const { now, records } = await transaction(async (db) => {
+    const now = await readClock(db);
+    const records = (await readRecords(db, isPublic)).map((record) =>
+      describe(record, now),
+    );
+    return { now, records };
+  });
   const today = new Date(now);
   const daysThisWeek =
     (today.getTime() - periodStart(today, 'weekly').getTime()) / dayMs + 1;
@@ -172,6 +194,26 @@ function witnessName(value: unknown) {
   return value.trim() || null;
 }
 
+function validateVisibility(value: unknown) {
+  if (value !== 'public' && value !== 'limited' && value !== 'private')
+    throw new InvalidInput('公開範囲を確認してください。');
+  return value;
+}
+
+export async function setVisibility(
+  id: string,
+  input: { visibility?: unknown },
+) {
+  return withRecord(id, async (db, record, now) => {
+    const visibility = validateVisibility(input?.visibility);
+    await db
+      .update(declarations)
+      .set({ visibility })
+      .where(eq(declarations.id, id));
+    return describe({ ...record, visibility }, now);
+  });
+}
+
 export async function createDeclaration(input: Raw<CreateDeclarationInput>) {
   const { author, text, cadence } = input ?? {};
   if (
@@ -188,6 +230,7 @@ export async function createDeclaration(input: Raw<CreateDeclarationInput>) {
     goalType = 'streak',
     goalValue = defaultGoals[cadence],
     tags = [],
+    visibility = 'public',
   } = input;
   if (
     !Array.isArray(tags) ||
@@ -223,6 +266,7 @@ export async function createDeclaration(input: Raw<CreateDeclarationInput>) {
     const now = await readClock(db);
     const record: DeclarationRecord = {
       id: randomUUID(),
+      visibility: validateVisibility(visibility),
       author: author.trim(),
       text: text.trim(),
       cadence,

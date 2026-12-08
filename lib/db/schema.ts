@@ -7,11 +7,18 @@ import {
   serial,
   text,
 } from 'drizzle-orm/pg-core';
-import type { ActivityEvent, Cadence, GoalType, Tag } from '../types';
+import type {
+  ActivityEvent,
+  Cadence,
+  GoalType,
+  Tag,
+  Visibility,
+} from '../types';
 
 export const declarations = pgTable('declarations', {
   id: text().primaryKey(),
   position: serial().notNull(),
+  visibility: text().$type<Visibility>().notNull().default('public'),
   author: text().notNull(),
   text: text().notNull(),
   cadence: text().$type<Cadence>().notNull(),
@@ -69,6 +76,7 @@ export const meta = pgTable('meta', {
 export const createTables = `
   CREATE TABLE IF NOT EXISTS declarations (
     id text PRIMARY KEY, position serial NOT NULL, author text NOT NULL, text text NOT NULL,
+    visibility text NOT NULL DEFAULT 'public',
     cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, cheers integer NOT NULL,
     tags jsonb NOT NULL, witness text, witness_cheers integer NOT NULL, goal_type text NOT NULL, goal_value integer NOT NULL
   );

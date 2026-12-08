@@ -10,6 +10,8 @@ export function POST(
   return respond(async () => {
     const { id, action } = await params;
     switch (action) {
+      case 'visibility':
+        return store.setVisibility(id, await readBody(request));
       case 'checkin':
         return store.addCheckin(id);
       case 'cheer':

@@ -3,8 +3,9 @@ import { listDeclarations, createDeclaration } from '../../../lib/store';
 
 export const dynamic = 'force-dynamic';
 
-export function GET() {
-  return respond(listDeclarations);
+export function GET(request: Request) {
+  const viewer = new URL(request.url).searchParams.get('viewer') ?? undefined;
+  return respond(() => listDeclarations(viewer));
 }
 
 export function POST(request: Request) {

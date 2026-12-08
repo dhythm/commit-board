@@ -16,6 +16,7 @@ import {
   InvalidInput,
   listDeclarations,
   resetAll,
+  setVisibility,
   setWitness,
   TAGS,
 } from './store';
@@ -55,7 +56,9 @@ it('接続を閉じて開き直しても宣言・履歴・プレッジ・時計�
   await advanceClock(2);
   await addCheckin(id);
   await addPledge(id, { supporter: 'ソラ', amount: 500 });
+  await setVisibility(id, { visibility: 'limited' });
   const record = await getDeclaration(id);
+  expect(record?.visibility).toBe('limited');
   const feed = await getActivity();
   await closeDb();
   expect(await getClock()).toBe('2021-01-03');
@@ -72,6 +75,108 @@ it('同時チェックインでも目標を超えず、ゴールは一度だけ�
       .filter((entry) => entry.declarationId === id)
       .map((entry) => entry.type),
   ).toEqual(['goal', 'checkin', 'checkin', 'created']);
+});
+
+describe('宣言の公開範囲', () => {
+  it('旧スキーマで保存した宣言と履歴を全員に公開として引き継ぐ', async () => {
+    const { id } = await create();
+    await addCheckin(id);
+    const original = await getDeclaration(id);
+    await (
+      await getDb()
+    ).$client.exec('ALTER TABLE declarations DROP COLUMN visibility');
+    await closeDb();
+    expect(await getDeclaration(id)).toEqual(original);
+  });
+
+  it('一覧は公開分と本人の宣言だけを返し、宣言者名は全員分を出現順に返す', async () => {
+    const initial = await listDeclarations();
+    const shared = await create({ author: '公開の人' });
+    expect(shared.visibility).toBe('public');
+    const limited = await create({ visibility: 'limited' });
+    const hidden = await create({ visibility: 'private' });
+    const other = await create({ visibility: 'private', author: '別の人' });
+    const db = await getDb();
+    for (const record of [shared, limited, hidden]) {
+      expect(
+        await db
+          .select()
+          .from(declarations)
+          .where(eq(declarations.id, record.id)),
+      ).toMatchObject([{ visibility: record.visibility }]);
+    }
+    const everyone = [shared, ...initial.declarations];
+    for (const viewer of [undefined, '', '公開の人']) {
+      const list = await listDeclarations(viewer);
+      expect(list.declarations).toEqual(everyone);
+      expect(list.authors).toEqual([
+        '別の人',
+        'ユウ',
+        '公開の人',
+        ...initial.authors,
+      ]);
+      expect(await getDeclaration(hidden.id, viewer)).toBeNull();
+      expect((await getDeclaration(limited.id, viewer))?.visibility).toBe(
+        'limited',
+      );
+    }
+    expect((await listDeclarations('ユウ')).declarations).toEqual([
+      hidden,
+      limited,
+      ...everyone,
+    ]);
+    expect((await getDeclaration(hidden.id, 'ユウ'))?.visibility).toBe(
+      'private',
+    );
+    expect(await getDeclaration(other.id, 'ユウ')).toBeNull();
+  });
+
+  it('公開範囲だけを変更し、統計と過去のフィードも現在の公開範囲で絞る', async () => {
+    const stats = await getStats();
+    const feed = await getActivity(5);
+    const { id } = await create({ witness: 'ハル', goalValue: 1 });
+    await addCheckin(id);
+    await addCheer(id);
+    await addWitnessCheer(id);
+    await addPledge(id, { supporter: 'ソラ', amount: 500 });
+    const original = await getDeclaration(id);
+    const publicFeed = await getActivity(5);
+    const publicStats = await getStats();
+    expect(publicStats.totalDeclarations).toBe(stats.totalDeclarations + 1);
+    expect(publicFeed.activity[0].declarationId).toBe(id);
+    for (const visibility of ['limited', 'private'] as const) {
+      expect((await setVisibility(id, { visibility }))?.visibility).toBe(
+        visibility,
+      );
+      expect(await getDeclaration(id, 'ユウ')).toEqual({
+        ...original,
+        visibility,
+      });
+      expect(await getStats()).toEqual(stats);
+      expect(await getActivity(5)).toEqual(feed);
+    }
+    await setVisibility(id, { visibility: 'public' });
+    expect(await getStats()).toEqual(publicStats);
+    expect(await getActivity(5)).toEqual(publicFeed);
+    for (const visibility of ['unknown', null]) {
+      await expect(
+        createDeclaration({
+          author: 'ユウ',
+          text: '読む',
+          cadence: 'daily',
+          visibility,
+        }),
+      ).rejects.toThrow(InvalidInput);
+      await expect(setVisibility(id, { visibility })).rejects.toThrow(
+        InvalidInput,
+      );
+    }
+    await expect(setVisibility(id, {})).rejects.toThrow(InvalidInput);
+    expect(await getDeclaration(id)).toEqual(original);
+    expect(
+      await setVisibility('missing', { visibility: 'private' }),
+    ).toBeNull();
+  });
 });
 
 describe('周期と達成履歴', () => {

@@ -1,4 +1,4 @@
-import { desc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { seedData } from '../domain';
 import type { DeclarationRecord } from '../types';
@@ -34,12 +34,12 @@ export async function seedDatabase(db: PgliteDatabase) {
   return { now };
 }
 
-export async function readRecords(db: PgliteDatabase, id?: string) {
+export async function readRecords(db: PgliteDatabase, condition: SQL) {
   const { position, ...columns } = getTableColumns(declarations);
   const rows = await db
     .select(columns)
     .from(declarations)
-    .where(id === undefined ? undefined : eq(declarations.id, id))
+    .where(condition)
     .orderBy(desc(position));
   const records = new Map<string, DeclarationRecord>();
   for (const { goalType, goalValue, ...row } of rows) {
@@ -52,16 +52,18 @@ export async function readRecords(db: PgliteDatabase, id?: string) {
   }
   if (!records.size) return [];
   const keys = await db
-    .select()
+    .select(getTableColumns(checkins))
     .from(checkins)
-    .where(id === undefined ? undefined : eq(checkins.declarationId, id))
+    .innerJoin(declarations, eq(checkins.declarationId, declarations.id))
+    .where(condition)
     .orderBy(checkins.id);
   for (const { declarationId, periodKey } of keys)
     records.get(declarationId)!.checkins.push(periodKey);
   const gifts = await db
-    .select()
+    .select(getTableColumns(pledges))
     .from(pledges)
-    .where(id === undefined ? undefined : eq(pledges.declarationId, id))
+    .innerJoin(declarations, eq(pledges.declarationId, declarations.id))
+    .where(condition)
     .orderBy(pledges.id);
   for (const { declarationId, supporter, amount, at } of gifts)
     records.get(declarationId)!.pledges.push({ supporter, amount, at });

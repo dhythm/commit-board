@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { modes, defaultGoals, yen } from './board-format';
+import { modes, defaultGoals, visibilityLabels, yen } from './board-format';
 
 import type {
   ActivityEntry,
@@ -9,8 +9,14 @@ import type {
   GoalType,
   Stats,
   Tag,
+  Visibility,
 } from '../lib/types';
 const weekdays = '日月火水木金土';
+const visibilityHints = {
+  public: 'ボードに表示されます',
+  limited: 'リンクを知っている人だけ見られます',
+  private: '自分だけの記録です',
+};
 
 function weekdayOf(isoDate: string) {
   const day = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
@@ -133,6 +139,7 @@ export function Compose({
         author: String(input.get('author')),
         text: String(input.get('text')),
         witness: String(input.get('witness')),
+        visibility: input.get('visibility') as Visibility,
         cadence,
         goalType,
         tags,
@@ -248,6 +255,16 @@ export function Compose({
           <label className="field">
             証人の名前（任意）
             <input name="witness" placeholder="ハル" />
+          </label>
+          <label className="field compose-visibility">
+            公開範囲
+            <select name="visibility" defaultValue="public">
+              {Object.entries(visibilityLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}（{visibilityHints[value as Visibility]}）
+                </option>
+              ))}
+            </select>
           </label>
           <fieldset className="tag-field">
             <legend>タグ（任意・3つまで）</legend>
@@ -375,12 +392,14 @@ export function Overview({ stats }: { stats?: Stats }) {
 }
 
 export function MyBoard({
+  busy,
   authors,
   author,
   selectAuthor,
   mine,
   hidden,
 }: {
+  busy: boolean;
   authors: string[];
   author: string;
   selectAuthor: (name: string) => void;
@@ -428,7 +447,7 @@ export function MyBoard({
           id="my-author"
           value={author}
           onChange={(event) => selectAuthor(event.target.value)}
-          disabled={!authors.length}
+          disabled={busy || !authors.length}
         >
           {authors.map((name) => (
             <option key={name} value={name}>
