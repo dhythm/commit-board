@@ -94,6 +94,16 @@ export interface DeclarationDetail extends DeclarationSummary {
   fullHistory: HistoryCell[];
   pledges: Pledge[];
 }
+export interface UserProfile {
+  user: Pick<SessionUser, 'id' | 'name'>;
+  declarationCount: number;
+  achievedCount: number;
+  activeCount: number;
+  longestStreak: number;
+  totalPledged: number;
+  badges: Badge[];
+  declarations: DeclarationSummary[];
+}
 export interface DeclarationList {
   now: string;
   availableTags: readonly Tag[];

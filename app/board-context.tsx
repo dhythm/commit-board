@@ -20,6 +20,7 @@ import type {
   Stats,
   SessionUser,
   MockUser,
+  UserProfile,
 } from '../lib/types';
 type Board = DeclarationList & {
   user: SessionUser | null;
@@ -69,6 +70,10 @@ export function fetchDetail(id: string, signal?: AbortSignal) {
     undefined,
     signal,
   );
+}
+
+export function fetchProfile(id: string, signal: AbortSignal) {
+  return api<UserProfile>(`users/${encodeURIComponent(id)}`, undefined, signal);
 }
 
 async function fetchBoard(signal?: AbortSignal): Promise<Board> {

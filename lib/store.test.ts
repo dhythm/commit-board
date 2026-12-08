@@ -13,6 +13,7 @@ import {
   getActivity,
   getClock,
   getDeclaration,
+  getProfile,
   getStats,
   InvalidInput,
   listDeclarations,
@@ -40,6 +41,60 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('宣言者のプロフィール', () => {
+  const takumi = { id: 'seed-user-7', name: 'タクミ' };
+
+  it('存在しないユーザーは null、非公開宣言しかないユーザーは空のプロフィールを返す', async () => {
+    expect(await getProfile('missing')).toBeNull();
+    expect(await getDeclaration('seed-7', takumi.id)).toMatchObject({
+      visibility: 'private',
+      userId: takumi.id,
+      pledgeTotal: expect.any(Number),
+    });
+    expect(await getProfile(takumi.id)).toEqual({
+      user: takumi,
+      declarationCount: 0,
+      achievedCount: 0,
+      activeCount: 0,
+      longestStreak: 0,
+      totalPledged: 0,
+      badges: [],
+      declarations: [],
+    });
+  });
+
+  it('本人の公開宣言だけを一覧・集計の対象とし、同じバッジを一度だけ返す', async () => {
+    const first = await create({ goalValue: 7 }, takumi);
+    const second = await create({}, takumi);
+    const limited = await create(
+      { visibility: 'limited', goalValue: 1 },
+      takumi,
+    );
+    await addPledge(limited.id, { supporter: 'アヤ', amount: 1000 });
+    await addPledge(first.id, { supporter: 'アヤ', amount: 500 });
+    await addPledge(second.id, { supporter: 'アヤ', amount: 100 });
+    for (let day = 0; day < 7; day++) {
+      if (day > 0) await advanceClock(1);
+      await addCheckin(first.id);
+      await addCheckin(second.id);
+    }
+    await addCheckin(limited.id);
+    const profile = await getProfile(takumi.id);
+    expect(profile).toMatchObject({
+      user: takumi,
+      declarationCount: 2,
+      achievedCount: 1,
+      activeCount: 2,
+      longestStreak: 7,
+      totalPledged: 600,
+      badges: [{ id: 'streak-7', label: '7日連続' }],
+    });
+    expect(profile?.declarations.map(({ id }) => id).sort()).toEqual(
+      [first.id, second.id].sort(),
+    );
+  });
+});
 
 describe('モックログイン', () => {
   it('既存ユーザーの連携は重複せず、ログアウトは該当セッションだけを削除する', async () => {

@@ -1,14 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { desc, eq, getTableColumns, or } from 'drizzle-orm';
+import { and, desc, eq, getTableColumns, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
 import { readRecords, insertRecord, seedDatabase } from './db/records';
-import { activity, checkins, declarations, meta, pledges } from './db/schema';
+import {
+  activity,
+  checkins,
+  declarations,
+  meta,
+  pledges,
+  users,
+} from './db/schema';
 import { activityEntry, dayMs, describe, periodStart } from './domain';
 import {
   TAGS,
   type ActivityEntry,
+  type Badge,
   type CreateDeclarationInput,
   type DeclarationList,
   type DeclarationRecord,
@@ -17,6 +25,7 @@ import {
   type Stats,
   type SessionUser,
   type Tag,
+  type UserProfile,
   type WitnessInput,
 } from './types';
 export { TAGS, InvalidInput };
@@ -80,6 +89,45 @@ export async function listDeclarations(
       availableTags: TAGS,
       declarations: records.map((record) => describe(record, now)),
     };
+  });
+}
+export async function getProfile(userId: string): Promise<UserProfile | null> {
+  return transaction(async (db) => {
+    const [user] = await db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(eq(users.id, userId));
+    if (!user) return null;
+
+    const now = await readClock(db);
+    const records = await readRecords(
+      db,
+      and(eq(declarations.userId, userId), isPublic)!,
+    );
+    const summaries = records.map((record) => describe(record, now));
+    const badges = new Map<string, Badge>();
+    const profile: UserProfile = {
+      user,
+      declarationCount: summaries.length,
+      achievedCount: 0,
+      activeCount: 0,
+      longestStreak: 0,
+      totalPledged: 0,
+      badges: [],
+      declarations: summaries,
+    };
+    for (const summary of summaries) {
+      if (summary.goalAchieved) profile.achievedCount++;
+      if (summary.streak > 0) profile.activeCount++;
+      profile.longestStreak = Math.max(
+        profile.longestStreak,
+        summary.longestStreak,
+      );
+      profile.totalPledged += summary.pledgeTotal;
+      for (const badge of summary.badges) badges.set(badge.label, badge);
+    }
+    profile.badges = [...badges.values()];
+    return profile;
   });
 }
 export async function getActivity(limit: number | string = 30) {

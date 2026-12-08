@@ -45,10 +45,28 @@ function Badge({ cadence, target }: { cadence: Cadence; target: number }) {
   );
 }
 
-function Seal({ name }: { name: string }) {
+export function Seal({ name }: { name: string }) {
   return (
     <span className="seal" aria-hidden="true">
       {Array.from(name)[0]}
+    </span>
+  );
+}
+
+function Author({ record }: RecordProps) {
+  return (
+    <span className="author">
+      <Seal name={record.author} />
+      {record.userId ? (
+        <Link
+          className="name"
+          href={`/users/${encodeURIComponent(record.userId)}`}
+        >
+          {record.author}
+        </Link>
+      ) : (
+        <span className="name">{record.author}</span>
+      )}
     </span>
   );
 }
@@ -320,10 +338,7 @@ export function Card({
           {record.text}
         </Link>
       </h3>
-      <div className="author">
-        <Seal name={record.author} />
-        <span className="name">{record.author}</span>
-      </div>
+      <Author record={record} />
       <div className="metrics">
         <div>
           <strong className="streak">{record.streak}</strong>
@@ -380,10 +395,7 @@ export function DetailView({
       </div>
       <h2 id="detail-title">{record.text}</h2>
       <p className="detail-meta">
-        <span className="author">
-          <Seal name={record.author} />
-          <span className="name">{record.author}</span>
-        </span>
+        <Author record={record} />
         <span>
           開始日 <time dateTime={record.createdAt}>{record.createdAt}</time>
         </span>
