@@ -113,6 +113,14 @@ export const pledges = pgTable('pledges', {
   at: text().notNull(),
 });
 
+export const reservedMessages = pgTable('reserved_messages', {
+  id: serial().primaryKey(),
+  declarationId: declarationId(),
+  supporter: text().notNull(),
+  body: text().notNull(),
+  at: text().notNull(),
+});
+
 export const reports = pgTable('reports', {
   id: serial().primaryKey(),
   declarationId: declarationId(),
@@ -196,6 +204,10 @@ export const createTables = `
   CREATE TABLE IF NOT EXISTS pledges (
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
     supporter text NOT NULL, amount integer NOT NULL, at text NOT NULL, comment text
+  );
+  CREATE TABLE IF NOT EXISTS reserved_messages (
+    id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
+    supporter text NOT NULL, body text NOT NULL, at text NOT NULL
   );
   CREATE TABLE IF NOT EXISTS reports (
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,

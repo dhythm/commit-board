@@ -243,6 +243,7 @@ export function generateSeed(
         goal: { type, value },
         pledges,
         questions: [],
+        reservedMessages: [],
         reports:
           index < 2
             ? [

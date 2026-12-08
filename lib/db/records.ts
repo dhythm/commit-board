@@ -15,6 +15,7 @@ import type {
   ActivityEntry,
   DeclarationRecord,
   ProgressReport,
+  ReservedMessage,
   UnansweredQuestion,
 } from '../types';
 import {
@@ -26,6 +27,7 @@ import {
   questions,
   reports,
   reportComments,
+  reservedMessages,
   users,
 } from './schema';
 
@@ -55,6 +57,23 @@ export async function recordApproval(
     .values(activityEntry(record, now, { type: 'approved', witness }));
 }
 
+export async function insertReservation(
+  db: PgliteDatabase,
+  record: DeclarationRecord,
+  now: string,
+  message: ReservedMessage,
+) {
+  await db
+    .insert(reservedMessages)
+    .values({ declarationId: record.id, ...message });
+  await db.insert(activity).values(
+    activityEntry(record, now, {
+      type: 'reserve',
+      supporter: message.supporter,
+    }),
+  );
+}
+
 export async function insertRecord(
   db: PgliteDatabase,
   record: DeclarationRecord,
@@ -62,6 +81,7 @@ export async function insertRecord(
   const {
     checkins: keys,
     pledges: gifts,
+    reservedMessages: reservations,
     reports: updates,
     questions: entries,
     goal,
@@ -78,6 +98,12 @@ export async function insertRecord(
     await db
       .insert(pledges)
       .values(gifts.map((gift) => ({ declarationId: row.id, ...gift })));
+  if (reservations.length)
+    await db
+      .insert(reservedMessages)
+      .values(
+        reservations.map((message) => ({ declarationId: row.id, ...message })),
+      );
   if (entries.length)
     await db.insert(questions).values(
       entries.map(({ askerUserId, asker, body, at, answer, answeredAt }) => ({
@@ -120,7 +146,7 @@ export async function insertSeedUsers(db: PgliteDatabase) {
 
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE declarations, watches, checkins, pledges, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
+    sql`TRUNCATE declarations, watches, checkins, pledges, reserved_messages, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
   await insertSeedUsers(db);
@@ -156,6 +182,8 @@ export async function readActivity(
       ...entry
     }): ActivityEntry => {
       switch (type) {
+        case 'reserve':
+          return { ...entry, type, supporter: supporter! };
         case 'report':
           return { ...entry, type, body: body! };
         case 'checkin':
@@ -238,11 +266,23 @@ export async function readRecords(db: PgliteDatabase, condition: SQL) {
       goal: { type: goalType, value: goalValue },
       checkins: [],
       pledges: [],
+      reservedMessages: [],
       reports: [],
       questions: [],
     });
   }
   if (!records.size) return [];
+  const reservations = await db
+    .select(getTableColumns(reservedMessages))
+    .from(reservedMessages)
+    .innerJoin(
+      declarations,
+      eq(reservedMessages.declarationId, declarations.id),
+    )
+    .where(condition)
+    .orderBy(reservedMessages.id);
+  for (const { declarationId, supporter, body, at } of reservations)
+    records.get(declarationId)!.reservedMessages.push({ supporter, body, at });
   const entries = await db
     .select(getTableColumns(questions))
     .from(questions)

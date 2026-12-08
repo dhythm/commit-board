@@ -10,6 +10,7 @@ import {
   readUnanswered,
   readWitnessComments,
   insertRecord,
+  insertReservation,
   updateDeadline,
   seedDatabase,
 } from './db/records';
@@ -427,6 +428,7 @@ export async function createDeclaration(
       pledges: [],
       reports: [],
       questions: [],
+      reservedMessages: [],
     };
     await insertRecord(db, record);
     await db
@@ -440,6 +442,24 @@ function postBody(input: Raw<{ body: string }>, limit: number) {
   if (!body || Array.from(body).length > limit)
     throw new InvalidInput(`本文は1〜${limit}文字で入力してください。`);
   return body;
+}
+
+export async function reserveMessage(
+  id: string,
+  user: Pick<SessionUser, 'id' | 'name'>,
+  input: Raw<{ body: string }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    if (!canView(record, user.id)) return null;
+    if (record.userId === user.id)
+      throw new InvalidInput('自分の宣言には予約応援できません');
+    if (describe(record, now).confirmed)
+      throw new InvalidInput('達成確定後は予約できません');
+    const message = { supporter: user.name, body: postBody(input, 300), at };
+    await insertReservation(db, record, now, message);
+    record.reservedMessages.push(message);
+    return describe(record, now, true);
+  });
 }
 
 export async function listUnanswered(userId: string) {

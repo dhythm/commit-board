@@ -61,7 +61,8 @@ export function describe(
   now: string,
   includeFullHistory = false,
 ): DeclarationSummary | DescribedDetail {
-  const { pledges, reports, questions, goal, ...summary } = record;
+  const { pledges, reports, questions, reservedMessages, goal, ...summary } =
+    record;
   const { cadence, target } = summary;
   const start = periodStart(record.createdAt, cadence);
   const counts = new Map<string, number>();
@@ -148,6 +149,7 @@ export function describe(
     goalAchievedAt,
     verified,
     confirmed,
+    reservedCount: reservedMessages.length,
     rewardState: confirmed ? 'received' : 'escrow',
     pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0),
     pledgeCount: pledges.length,
@@ -164,6 +166,7 @@ export function describe(
     badges,
     ...(includeFullHistory && {
       fullHistory,
+      reservedMessages: confirmed ? reservedMessages : null,
       reports,
       questions: questions.map(
         ({ id, asker, body, at, answer, answeredAt }): DeclarationQuestion => ({

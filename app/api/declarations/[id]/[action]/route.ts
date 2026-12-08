@@ -14,6 +14,8 @@ export function POST(
     const { id, action } = await params;
     if (!(await store.getDeclaration(id, user.id))) return null;
     switch (action) {
+      case 'reserve':
+        return store.reserveMessage(id, user, await readBody(request));
       case 'deadline':
         return store.setDeadline(id, user, await readBody(request));
       case 'watch':

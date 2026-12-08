@@ -12,6 +12,7 @@ import type {
   WitnessInput,
 } from '../lib/types';
 type PostAction =
+  | 'reserve'
   | 'report'
   | `reports/${number}/comments`
   | 'question'
@@ -394,6 +395,9 @@ export function Card({
       <Chips record={record} />
       <History record={record} stamped={stamped} />
       <Goal record={record} gallery={gallery} act={act} />
+      {record.reservedCount > 0 && (
+        <p>予約応援 {record.reservedCount}件が待っています</p>
+      )}
       <Actions record={record} act={act} />
     </article>
   );
@@ -420,7 +424,9 @@ function PostForm({
         id,
         action,
         { body: String(new FormData(form).get('body')) },
-        `${label}を投稿しました。`,
+        action === 'reserve'
+          ? '予約応援を預けました。'
+          : `${label}を投稿しました。`,
       )
     )
       form.reset();
@@ -435,7 +441,9 @@ function PostForm({
           <textarea name="body" rows={3} required />
         )}
       </label>
-      <button className="primary">{label}を投稿</button>
+      <button className="primary">
+        {action === 'reserve' ? '達成を信じて預ける' : `${label}を投稿`}
+      </button>
     </form>
   );
 }
@@ -666,6 +674,35 @@ export function DetailView({
         )}
       </section>
       <Goal record={record} detail act={act} />
+      <section className="reports" aria-labelledby="reserved-title">
+        <h3 id="reserved-title">予約応援</h3>
+        {record.reservedMessages === null ? (
+          <>
+            <p>
+              {record.reservedCount}
+              件の予約応援が待っています。本文は達成が確定するまで誰にも見えません。
+            </p>
+            {userId && userId !== record.userId && (
+              <PostForm
+                id={id}
+                act={act}
+                action="reserve"
+                label="予約応援"
+                limit={300}
+              />
+            )}
+          </>
+        ) : record.reservedMessages.length === 0 ? (
+          <p>予約応援はありません。</p>
+        ) : (
+          record.reservedMessages.map(({ supporter, body, at }, index) => (
+            <article className="report-card" key={index}>
+              <strong>{supporter}さん</strong> <PostTime at={at} />
+              <p>{body}</p>
+            </article>
+          ))
+        )}
+      </section>
       <section className="witness-panel visibility-panel">
         <h3>公開範囲</h3>
         <label className="field">

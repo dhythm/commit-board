@@ -523,6 +523,8 @@ function activityMessage(entry: ActivityEntry) {
       return `${subject}にチェックインしました${entry.completed ? '（今周期の目標を達成）' : ''}`;
     case 'goal':
       return `${subject}のゴールに到達しました`;
+    case 'reserve':
+      return `${entry.supporter}さんが『${text}』に予約応援を預けました（達成時に公開されます）`;
     case 'approved':
       return `証人の${entry.witness}さんが『${text}』の達成を検収しました`;
     case 'pledge':

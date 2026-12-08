@@ -25,6 +25,7 @@ import {
   listDeclarations,
   listUnanswered,
   listWatched,
+  reserveMessage,
   resetAll,
   setDeadline,
   setVisibility,
@@ -51,6 +52,80 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('予約応援', () => {
+  const supporter = { id: 'seed-user-2', name: 'ハル' };
+  const body = '毎日続けたね、おめでとう！';
+
+  it('確定前は投稿者にも本文を返さず、通常モードでは到達時に詳細でのみ公開する', async () => {
+    const { id } = await create({ goalValue: 1 });
+    const result = await reserveMessage(id, supporter, { body: ` ${body}　` });
+    for (const detail of [
+      result,
+      await getDeclaration(id, supporter.id),
+      await getDeclaration(id, owner.id),
+      await getDeclaration(id),
+    ]) {
+      expect(detail).toMatchObject({
+        reservedCount: 1,
+        reservedMessages: null,
+      });
+      expect(JSON.stringify(detail)).not.toContain(body);
+    }
+    const feed = await getActivity(1);
+    expect(feed.activity[0]).toMatchObject({
+      type: 'reserve',
+      declarationId: id,
+      supporter: supporter.name,
+    });
+    expect(feed.activity[0]).not.toHaveProperty('body');
+    expect(JSON.stringify(feed)).not.toContain(body);
+    await addCheckin(id);
+    expect((await getDeclaration(id))?.reservedMessages).toEqual([
+      { supporter: supporter.name, body, at: new Date().toISOString() },
+    ]);
+    const summary = (await listDeclarations()).declarations.find(
+      (item) => item.id === id,
+    );
+    expect(summary).toMatchObject({ reservedCount: 1 });
+    expect(summary).not.toHaveProperty('reservedMessages');
+    await expect(reserveMessage(id, supporter, { body })).rejects.toThrow(
+      '達成確定後は予約できません',
+    );
+  });
+
+  it('検収モードはゴール到達後も予約でき、検収までは本文を公開しない', async () => {
+    const { id } = await create({
+      goalValue: 1,
+      requiresApproval: true,
+      witness: '証人',
+    });
+    await reserveMessage(id, supporter, { body });
+    await addCheckin(id);
+    expect((await getDeclaration(id))?.reservedMessages).toBeNull();
+    await reserveMessage(id, supporter, { body: 'よく頑張ったね' });
+    await approve(id);
+    expect(
+      (await getDeclaration(id))?.reservedMessages?.map(
+        (message) => message.body,
+      ),
+    ).toEqual([body, 'よく頑張ったね']);
+  });
+
+  it('自分の宣言と範囲外の本文を拒否し、trim後300文字まで受け付ける', async () => {
+    const { id } = await create();
+    await expect(reserveMessage(id, owner, { body })).rejects.toThrow(
+      '自分の宣言には予約応援できません',
+    );
+    for (const invalid of ['　', 'あ'.repeat(301)])
+      await expect(
+        reserveMessage(id, supporter, { body: invalid }),
+      ).rejects.toThrow(InvalidInput);
+    expect(
+      await reserveMessage(id, supporter, { body: ` ${'🎉'.repeat(300)} ` }),
+    ).toMatchObject({ reservedCount: 1 });
+  });
+});
 
 describe('証人による検収', () => {
   it('検収モードでは証人を省略・解除できない', async () => {

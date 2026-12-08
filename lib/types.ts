@@ -60,6 +60,11 @@ export interface ProgressReport {
   at: string;
   comments: ReportComment[];
 }
+export interface ReservedMessage {
+  supporter: string;
+  body: string;
+  at: string;
+}
 export interface DeclarationQuestion {
   id: number;
   asker: string;
@@ -92,6 +97,7 @@ export interface DeclarationRecord {
   goal: Goal;
   pledges: Pledge[];
   reports: ProgressReport[];
+  reservedMessages: ReservedMessage[];
   questions: (DeclarationQuestion & { askerUserId: string })[];
 }
 export interface HistoryCell {
@@ -107,8 +113,9 @@ export interface Badge {
 }
 export interface DeclarationSummary extends Omit<
   DeclarationRecord,
-  'pledges' | 'reports' | 'questions'
+  'pledges' | 'reports' | 'questions' | 'reservedMessages'
 > {
+  reservedCount: number;
   goalProgress: number;
   goalAchieved: boolean;
   verified: boolean;
@@ -131,6 +138,7 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  reservedMessages: ReservedMessage[] | null;
   witnessComments: { witness: string; comment: string; at: string }[];
   watching: boolean;
   watcherCount: number;
@@ -156,6 +164,7 @@ export interface DeclarationList {
 }
 export type ActivityEvent =
   | { type: 'created' | 'goal' }
+  | { type: 'reserve'; supporter: string }
   | { type: 'approved'; witness: string }
   | { type: 'report'; body: string }
   | { type: 'checkin'; completed: boolean }
