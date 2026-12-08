@@ -1,8 +1,8 @@
 const select = selector => document.querySelector(selector);
 const modes = {
-  daily: { label: '毎日', unit: '日', button: '今日やった', accent: 'blue', ink: 'success', size: 105 },
-  weekly: { label: '毎週', unit: '週', button: '今週やった', accent: 'green', ink: 'green', size: 16 },
-  monthly: { label: '毎月', unit: 'か月', button: '今月やった', accent: 'purple', ink: 'purple', size: 12 }
+  daily: { label: '毎日', unit: '日', period: '日', maxTarget: 3, button: '今日やった', accent: 'blue', ink: 'success', size: 105 },
+  weekly: { label: '毎週', unit: '週', period: '週', maxTarget: 7, button: '今週やった', accent: 'green', ink: 'green', size: 16 },
+  monthly: { label: '毎月', unit: 'か月', period: '月', maxTarget: 30, button: '今月やった', accent: 'purple', ink: 'purple', size: 12 }
 };
 const avatars = ['blue', 'pink', 'green', 'yellow', 'purple', 'gray'];
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
@@ -80,19 +80,22 @@ function renderStatus(root, record) {
   root.style.setProperty('--accent', `var(--${mode.accent})`);
   root.style.setProperty('--ink', `var(--${mode.ink})`);
   const part = selector => root.querySelector(selector);
-  part('.badge').textContent = mode.label;
+  const multiple = record.target > 1;
+  part('.badge').textContent = multiple ? `${mode.period}${record.target}回目標` : mode.label;
   part('.name').textContent = record.author;
   part('.badges').replaceChildren(...record.badges.slice(0, 3).map(badge => {
     const chip = document.createElement('span');
     chip.textContent = badge.label;
     return chip;
   }));
-  part('.state').textContent = `今周期：${record.currentPeriodDone ? '済' : 'まだ'}`;
+  const progress = `${record.currentPeriodCount}/${record.target}回`;
+  part('.state').textContent = `今周期：${multiple ? progress : record.currentPeriodDone ? '済' : 'まだ'}`;
+  part('.state').title = `目標${record.target}回、今周期は${progress}`;
   bindCheer(root, record);
   renderGoal(root, record);
   const button = part('.checkin');
   button.disabled = record.currentPeriodDone;
-  part('.checkin span').textContent = record.currentPeriodDone ? '済み' : mode.button;
+  part('.checkin span').textContent = record.currentPeriodDone ? '済み' : record.currentPeriodCount ? `あと${record.target - record.currentPeriodCount}回` : mode.button;
   button.onclick = event => {
     event.stopPropagation();
     mutate(async () => {
@@ -130,18 +133,20 @@ function cardFor(record) {
   part('.unit').textContent = `${mode.unit}連続`;
   part('.total b').textContent = record.total;
   part('.history-title small').textContent = `直近${record.history.length}${mode.unit}`;
-  renderPlot(part('.plot'), record.history, `直近${record.history.length}${mode.unit}`);
+  renderPlot(part('.plot'), record.history, `直近${record.history.length}${mode.unit}`, record.target);
   return card;
 }
 
-function renderPlot(plot, history, label) {
+function renderPlot(plot, history, label, target) {
   plot.replaceChildren();
   plot.setAttribute('role', 'img');
-  plot.setAttribute('aria-label', `${label}のうち${history.filter(period => period.done).length}回実施`);
+  const done = history.filter(period => period.done).length;
+  plot.setAttribute('aria-label', target === 1 ? `${label}のうち${done}回実施` : `${label}のうち${done}周期達成、${history.filter(period => period.partial).length}周期は途中`);
   for (const period of history) {
     const cell = document.createElement('span');
-    cell.className = `cell${period.done ? ' done' : ''}${period.isCurrent ? ' current' : ''}`;
-    cell.title = `${period.key}：${period.done ? '済' : 'まだ'}${period.isCurrent ? '（今周期）' : ''}`;
+    cell.className = `cell${period.done ? ' done' : period.partial ? ' partial' : ''}${period.isCurrent ? ' current' : ''}`;
+    const state = target > 1 ? `${period.count}/${target}回` : period.done ? '済' : 'まだ';
+    cell.title = `${period.key}：${state}${period.isCurrent ? '（今周期）' : ''}`;
     plot.append(cell);
   }
 }
@@ -165,7 +170,7 @@ async function loadDetail(id) {
     row.textContent = `${supporter}さん · ${yen(amount)} · ${at}`;
     return row;
   }));
-  renderPlot(part('.plot'), record.fullHistory, `全${record.fullHistory.length}${unit}`);
+  renderPlot(part('.plot'), record.fullHistory, `全${record.fullHistory.length}${unit}`, record.target);
 }
 
 select('#detail-close').addEventListener('click', () => dialog.close());
@@ -229,7 +234,11 @@ async function mutate(action) {
 }
 
 function syncGoalInput(resetValue) {
-  const { cadence, goalType, goalValue } = select('#compose').elements;
+  const { cadence, target, goalType, goalValue } = select('#compose').elements;
+  const { period, maxTarget } = modes[cadence.value];
+  target.max = maxTarget;
+  if (target.valueAsNumber > maxTarget) target.value = maxTarget;
+  select('#target-unit').textContent = `1〜${maxTarget}回/${period}`;
   const consecutive = goalType.value === 'streak';
   goalValue.max = consecutive ? 1000 : 10000;
   select('#goal-unit').textContent = consecutive ? modes[cadence.value].unit : '回';
@@ -244,7 +253,7 @@ select('#compose').addEventListener('submit', event => {
   const form = event.currentTarget;
   mutate(async () => {
     const input = Object.fromEntries(new FormData(form));
-    await api('declarations', { ...input, goalValue: Number(input.goalValue) });
+    await api('declarations', { ...input, target: Number(input.target), goalValue: Number(input.goalValue) });
     filter = 'all';
     select('#sort').value = 'new';
     await load();

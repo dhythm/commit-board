@@ -3,6 +3,7 @@ import { generateSeed } from './seed.js';
 
 const dayMs = 86400000;
 const limits = new Map([['daily', 105], ['weekly', 16], ['monthly', 12]]);
+const maxTargets = { daily: 3, weekly: 7, monthly: 30 };
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
 const milestones = { daily: [[100, 30, 7], '日'], weekly: [[26, 12, 4], '週'], monthly: [[12, 6, 3], 'か月'] };
 let offsetDays = 0;
@@ -35,12 +36,14 @@ export function getClock() {
 
 function describe(record, now, includeFullHistory = false) {
   const { pledges, goal, ...summary } = record;
-  const { cadence } = summary;
+  const { cadence, target } = summary;
   const start = periodStart(record.createdAt, cadence);
-  const checked = new Set(record.checkins);
+  const counts = new Map();
+  for (const key of record.checkins) counts.set(key, (counts.get(key) ?? 0) + 1);
   const current = periodStart(now, cadence);
   const currentPeriodKey = periodKey(current, cadence);
-  const currentPeriodDone = checked.has(currentPeriodKey);
+  const currentPeriodCount = counts.get(currentPeriodKey) ?? 0;
+  const currentPeriodDone = currentPeriodCount >= target;
   const recentStart = periodStart(current, cadence, 1 - limits.get(cadence));
   const month = periodStart(now, 'monthly');
   const lastMonth = periodStart(month, 'monthly', -1);
@@ -49,44 +52,47 @@ function describe(record, now, includeFullHistory = false) {
   let longestStreak = 0;
   let periods = 0;
   let achieved = 0;
+  let runningTotal = 0;
   let goalAchievedAt = null;
   const history = [];
   const fullHistory = includeFullHistory ? [] : undefined;
   for (let date = start; date <= current; date = periodStart(date, cadence, 1)) {
     const key = periodKey(date, cadence);
-    const done = checked.has(key);
+    const count = counts.get(key) ?? 0;
+    const done = count >= target;
+    runningTotal += count;
     const isCurrent = key === currentPeriodKey;
     periods++;
     if (done) {
       achieved++;
       streak++;
       longestStreak = Math.max(longestStreak, streak);
-      if (!goalAchievedAt && (goal.type === 'streak' ? streak : achieved) >= goal.value) goalAchievedAt = key;
     } else {
       if (!isCurrent) streak = 0;
       if (date >= lastMonth && date < month) perfect = false;
     }
+    if (!goalAchievedAt && (goal.type === 'streak' ? streak : runningTotal) >= goal.value) goalAchievedAt = key;
     if (includeFullHistory || date >= recentStart) {
-      const cell = { key, done, isCurrent };
+      const cell = { key, count, partial: count > 0 && !done, done, isCurrent };
       fullHistory?.push(cell);
       if (date >= recentStart) history.push(cell);
     }
   }
-  const total = checked.size;
+  const total = record.checkins.length;
   const achievementRate = periods ? Math.round(achieved / periods * 1000) / 10 : 100;
   const badges = [];
   const [thresholds, unit] = milestones[cadence];
   const run = thresholds.find(value => streak >= value);
-  const count = [100, 50, 10].find(value => total >= value);
+  const count = [100, 50, 10].find(value => achieved >= value);
   if (run) badges.push({ id: `streak-${run}`, label: `${run}${unit}連続` });
-  if (count) badges.push({ id: `total-${count}`, label: `累計${count}回` });
+  if (count) badges.push({ id: `total-${count}`, label: target === 1 ? `累計${count}回` : `累計${count}周期達成` });
   if (perfect) badges.push({ id: 'perfect-last-month', label: '先月パーフェクト' });
   const goalProgress = goal.type === 'streak' ? longestStreak : total;
   const goalAchieved = goalProgress >= goal.value;
   return { ...summary, goal: { ...goal }, goalProgress, goalAchieved, goalAchievedAt, rewardState: goalAchieved ? 'received' : 'escrow',
     pledgeTotal: pledges.reduce((sum, pledge) => sum + pledge.amount, 0), pledgeCount: pledges.length,
     supporterCount: new Set(pledges.map(pledge => pledge.supporter)).size,
-    checkins: [...checked], currentPeriodKey, currentPeriodDone, streak, total, history,
+    checkins: [...counts.keys()], currentPeriodKey, currentPeriodCount, currentPeriodDone, streak, total, history,
     longestStreak, achievementRate, badges, ...(includeFullHistory && { fullHistory, pledges: pledges.map(pledge => ({ ...pledge })).reverse() }) };
 }
 
@@ -133,12 +139,15 @@ export function createDeclaration(input) {
   if (typeof author !== 'string' || !author.trim() || typeof text !== 'string' || !text.trim() || !limits.has(cadence)) {
     throw new InvalidInput('宣言文、名前、頻度を確認してください。');
   }
-  const { goalType = 'streak', goalValue = defaultGoals[cadence] } = input;
+  const { target = 1, goalType = 'streak', goalValue = defaultGoals[cadence] } = input;
+  if (!Number.isInteger(target) || target < 1 || target > maxTargets[cadence]) {
+    throw new InvalidInput(`1周期の目標回数は1〜${maxTargets[cadence]}の整数で指定してください。`);
+  }
   if (!['streak', 'total'].includes(goalType)) throw new InvalidInput('ゴールの種類を確認してください。');
   const max = goalType === 'streak' ? 1000 : 10000;
   if (!Number.isInteger(goalValue) || goalValue < 1 || goalValue > max) throw new InvalidInput(`目標値は1〜${max}の整数で指定してください。`);
   const now = getClock();
-  const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, createdAt: now, checkins: [], cheers: 0,
+  const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, target, createdAt: now, checkins: [], cheers: 0,
     goal: { type: goalType, value: goalValue }, pledges: [] };
   declarations.unshift(record);
   return describe(record, now);
@@ -149,7 +158,7 @@ export function addCheckin(id) {
   if (!record) return null;
   const now = getClock();
   const key = periodKey(new Date(now), record.cadence);
-  if (!record.checkins.includes(key)) record.checkins.push(key);
+  if (record.checkins.filter(checkin => checkin === key).length < record.target) record.checkins.push(key);
   return describe(record, now);
 }
 
