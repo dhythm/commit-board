@@ -481,6 +481,56 @@ function PostTime({ at }: { at: string }) {
   );
 }
 
+export function Lineage({
+  record,
+  userId,
+}: {
+  record: DeclarationDetail;
+  userId?: string | null;
+}) {
+  const canCreateSequel =
+    userId && userId === record.userId && !record.draft && record.confirmed;
+  if (!record.predecessor && !record.sequels.length && !canCreateSequel)
+    return null;
+  return (
+    <section className="lineage" aria-labelledby="lineage-title">
+      <h3 id="lineage-title">宣言の系譜</h3>
+      {record.predecessor && (
+        <p>
+          前作（達成済み）：
+          <Link
+            href={`/declarations/${encodeURIComponent(record.predecessor.id)}`}
+          >
+            {record.predecessor.text}
+          </Link>
+        </p>
+      )}
+      {record.sequels.length > 0 && (
+        <div>
+          <h4>続編</h4>
+          <ul>
+            {record.sequels.map((sequel) => (
+              <li key={sequel.id}>
+                <Link href={`/declarations/${encodeURIComponent(sequel.id)}`}>
+                  {sequel.text}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {canCreateSequel && (
+        <Link
+          className="sequel-action"
+          href={`/?sequelOf=${encodeURIComponent(record.id)}`}
+        >
+          続編を宣言する
+        </Link>
+      )}
+    </section>
+  );
+}
+
 export function DetailView({
   today,
   notify,
@@ -561,6 +611,7 @@ export function DetailView({
         </div>
       </dl>
       <Chips record={record} detail />
+      <Lineage record={record} userId={userId} />
       {userId && userId === record.userId && (
         <form
           className="goal-settings-form"

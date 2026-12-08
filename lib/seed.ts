@@ -223,6 +223,7 @@ export function generateSeed(
       return {
         id: `seed-${index + 1}`,
         draft: false,
+        predecessorId: null,
         userId: seedUsers[index].id,
         visibility,
         author,
@@ -279,6 +280,7 @@ export function generateSeed(
     author: seedUsers[0].name,
     text: '毎朝の英単語',
     draft: true,
+    predecessorId: null,
     visibility: 'public',
     cadence: 'daily',
     target: 1,

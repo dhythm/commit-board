@@ -7,6 +7,8 @@ import {
   deleteDraftRecord,
   publishDraftRecord,
   readActivity,
+  readLineage,
+  recordPublication,
   recordApproval,
   readRecords,
   readUnanswered,
@@ -97,10 +99,13 @@ function canView(record: DeclarationRecord, viewerUserId?: string) {
   return record.visibility !== 'private' || record.userId === viewerUserId;
 }
 export async function getDeclaration(id: string, viewerUserId?: string) {
+  const visible = or(
+    and(published, ne(declarations.visibility, 'private')),
+    viewerUserId ? eq(declarations.userId, viewerUserId) : undefined,
+  )!;
   return withRecord(
     id,
     async (db, record, now) => {
-      if (!canView(record, viewerUserId)) return null;
       const declarationWatch = eq(watches.declarationId, id);
       const watcherCount = await db.$count(watches, declarationWatch);
       const watching = Boolean(
@@ -114,14 +119,13 @@ export async function getDeclaration(id: string, viewerUserId?: string) {
       const witnessComments = await readWitnessComments(db, id);
       return {
         ...describe(record, now, true),
+        ...(await readLineage(db, record, visible)),
         watching,
         watcherCount,
         witnessComments,
       };
     },
-    viewerUserId
-      ? or(published, eq(declarations.userId, viewerUserId))
-      : published,
+    visible,
   );
 }
 export async function toggleWatch(id: string, user: Pick<SessionUser, 'id'>) {
@@ -478,6 +482,7 @@ export async function createDeclaration(
   return transaction(async (db) => {
     const now = await readClock(db);
     const record: DeclarationRecord = {
+      predecessorId: null,
       id: randomUUID(),
       draft,
       visibility: validateVisibility(visibility),
@@ -508,11 +513,26 @@ export async function createDeclaration(
       questions: [],
       reservedMessages: [],
     };
+    if (input.predecessorId !== undefined) {
+      const [predecessor] =
+        typeof input.predecessorId === 'string'
+          ? await readRecords(
+              db,
+              and(
+                eq(declarations.id, input.predecessorId),
+                eq(declarations.userId, user.id),
+                published,
+              )!,
+            )
+          : [];
+      if (!predecessor || !describe(predecessor, now).confirmed)
+        throw new InvalidInput(
+          '続編を宣言できるのは達成が確定した自分の宣言だけです。',
+        );
+      record.predecessorId = predecessor.id;
+    }
     await insertRecord(db, record);
-    if (!draft)
-      await db
-        .insert(activity)
-        .values(activityEntry(record, now, { type: 'created' }));
+    if (!draft) await recordPublication(db, record, now);
     return describe(record, now);
   });
 }

@@ -5,9 +5,11 @@ import {
   getTableColumns,
   isNotNull,
   isNull,
+  or,
   sql,
   type SQL,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { activityEntry, seedData } from '../domain';
 import { seedUsers } from '../seed';
@@ -52,9 +54,7 @@ export async function publishDraftRecord(
     .returning({ id: declarations.id });
   if (!updated) return null;
   const [record] = await readRecords(db, eq(declarations.id, id));
-  await db
-    .insert(activity)
-    .values(activityEntry(record, now, { type: 'created' }));
+  await recordPublication(db, record, now);
   return record;
 }
 
@@ -122,6 +122,46 @@ export async function insertReservation(
       supporter: message.supporter,
     }),
   );
+}
+
+export function recordPublication(
+  db: PgliteDatabase,
+  record: DeclarationRecord,
+  at: string,
+) {
+  return db.insert(activity).values({
+    at,
+    declarationId: record.id,
+    text: record.text,
+    author: record.author,
+    type: record.predecessorId ? 'sequel' : 'created',
+  });
+}
+
+export async function readLineage(
+  db: PgliteDatabase,
+  record: DeclarationRecord,
+  visible: SQL,
+) {
+  const rows = await db
+    .select({ id: declarations.id, text: declarations.text })
+    .from(declarations)
+    .where(
+      and(
+        visible,
+        or(
+          record.predecessorId
+            ? eq(declarations.id, record.predecessorId)
+            : undefined,
+          eq(declarations.predecessorId, record.id),
+        ),
+      ),
+    )
+    .orderBy(desc(declarations.position));
+  return {
+    predecessor: rows.find((row) => row.id === record.predecessorId) ?? null,
+    sequels: rows.filter((row) => row.id !== record.predecessorId),
+  };
 }
 
 export async function insertRecord(
@@ -214,10 +254,19 @@ export async function readActivity(
 ) {
   const size = Math.trunc(Number(limit));
   const count = Number.isNaN(size) ? 30 : Math.min(100, Math.max(1, size));
+  const predecessor = alias(declarations, 'predecessor');
   const rows = await db
-    .select(getTableColumns(activity))
+    .select({ ...getTableColumns(activity), predecessorText: predecessor.text })
     .from(activity)
     .innerJoin(declarations, eq(activity.declarationId, declarations.id))
+    .leftJoin(
+      predecessor,
+      and(
+        eq(predecessor.id, declarations.predecessorId),
+        eq(predecessor.visibility, 'public'),
+        eq(predecessor.draft, false),
+      ),
+    )
     .where(condition)
     .orderBy(desc(activity.seq))
     .limit(count);
@@ -225,6 +274,7 @@ export async function readActivity(
     ({
       type,
       completed,
+      predecessorText,
       body,
       witness,
       supporter,
@@ -232,6 +282,8 @@ export async function readActivity(
       ...entry
     }): ActivityEntry => {
       switch (type) {
+        case 'sequel':
+          return { ...entry, type, predecessorText: predecessorText ?? '' };
         case 'reserve':
           return { ...entry, type, supporter: supporter! };
         case 'report':

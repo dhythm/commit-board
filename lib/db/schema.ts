@@ -59,6 +59,7 @@ export const accounts = pgTable(
 );
 
 export const declarations = pgTable('declarations', {
+  predecessorId: text('predecessor_id'),
   userId: text('user_id').references(() => users.id),
   id: text().primaryKey(),
   position: serial().notNull(),
@@ -187,6 +188,7 @@ export const createTables = `
     created_at text NOT NULL, updated_at text NOT NULL, UNIQUE(provider_id, account_id)
   );
   CREATE TABLE IF NOT EXISTS declarations (
+    predecessor_id text,
     user_id text REFERENCES "user",
     id text PRIMARY KEY, position serial NOT NULL, author text NOT NULL, text text NOT NULL,
     visibility text NOT NULL DEFAULT 'public',

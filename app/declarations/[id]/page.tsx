@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchDetail, useBoard } from '../../board-context';
-import { DetailView, type Act } from '../../declaration';
+import { DetailView, Lineage, type Act } from '../../declaration';
 import type { DeclarationDetail } from '../../../lib/types';
 
 function Declaration({ id }: { id: string }) {
@@ -56,6 +56,7 @@ function Declaration({ id }: { id: string }) {
       <section>
         <h2>下書き</h2>
         <p>{record.text}</p>
+        <Lineage record={record} />
         <Link href="/me">マイボードで公開・削除する</Link>
       </section>
     );

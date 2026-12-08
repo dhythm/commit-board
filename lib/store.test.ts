@@ -57,6 +57,88 @@ beforeEach(async () => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe('宣言の続編', () => {
+  it('存在し、達成が確定した本人の公開済み宣言だけを前作にできる', async () => {
+    const parent = await create({
+      goalValue: 1,
+      witness: '証人',
+      requiresApproval: true,
+    });
+    const sequel = () => create({ predecessorId: parent.id });
+    for (const predecessorId of ['', 'missing', 'seed-draft-1'])
+      await expect(create({ predecessorId })).rejects.toThrow(InvalidInput);
+    await expect(sequel()).rejects.toThrow(InvalidInput);
+    await addCheckin(parent.id);
+    await expect(sequel()).rejects.toThrow(InvalidInput);
+    await approve(parent.id);
+    await expect(
+      create({ predecessorId: parent.id }, { id: 'seed-user-2', name: '別人' }),
+    ).rejects.toThrow(InvalidInput);
+    await addCheer(parent.id);
+    const child = await sequel();
+    expect(child).toMatchObject({
+      predecessorId: parent.id,
+      confirmed: false,
+      checkins: [],
+      cheers: 0,
+    });
+    const events = (await getActivity()).activity.filter(
+      (entry) => entry.declarationId === child.id,
+    );
+    expect(events).toMatchObject([
+      { type: 'sequel', predecessorText: parent.text },
+    ]);
+  });
+
+  it('前作と続編を個別の公開範囲で絞り、下書きは公開時だけフィードに載せる', async () => {
+    const parent = await create({ text: '前作', goalValue: 1 });
+    await addCheckin(parent.id);
+    const child = await create({
+      predecessorId: parent.id,
+      visibility: 'limited',
+    });
+    const hidden = await create({
+      predecessorId: parent.id,
+      visibility: 'private',
+    });
+    const draft = await create({ predecessorId: parent.id, draft: true });
+    const link = ({ id, text }: typeof child) => ({ id, text });
+    expect((await getDeclaration(parent.id, owner.id))?.sequels).toEqual(
+      [draft, hidden, child].map(link),
+    );
+    for (const viewer of [undefined, 'seed-user-2'])
+      expect((await getDeclaration(parent.id, viewer))?.sequels).toEqual([
+        link(child),
+      ]);
+    expect(
+      (await getActivity()).activity.some(
+        (entry) => entry.declarationId === draft.id,
+      ),
+    ).toBe(false);
+    await publishDraft(draft.id, owner);
+    const events = async () =>
+      (await getActivity()).activity.filter(
+        (entry) => entry.declarationId === draft.id,
+      );
+    expect(await events()).toMatchObject([
+      { type: 'sequel', predecessorText: parent.text },
+    ]);
+    await setVisibility(parent.id, { visibility: 'limited' });
+    expect((await getDeclaration(child.id))?.predecessor).toEqual(link(parent));
+    expect(await events()).toMatchObject([
+      { type: 'sequel', predecessorText: '' },
+    ]);
+    await setVisibility(parent.id, { visibility: 'private' });
+    expect((await getDeclaration(child.id))?.predecessor).toBeNull();
+    expect((await getDeclaration(child.id, owner.id))?.predecessor).toEqual(
+      link(parent),
+    );
+    expect(await events()).toMatchObject([
+      { type: 'sequel', predecessorText: '' },
+    ]);
+  });
+});
+
 describe('宣言の下書き', () => {
   const other = { id: 'seed-user-2' };
 

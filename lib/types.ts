@@ -38,6 +38,7 @@ export interface WitnessInput {
   witness?: string | null;
 }
 export interface CreateDeclarationInput extends WitnessInput {
+  predecessorId?: string;
   draft?: boolean;
   requiresApproval?: boolean;
   visibility?: Visibility;
@@ -80,6 +81,7 @@ export interface UnansweredQuestion extends DeclarationQuestion {
   declarationText: string;
 }
 export interface DeclarationRecord {
+  predecessorId: string | null;
   draft: boolean;
   userId: string | null;
   visibility: Visibility;
@@ -143,6 +145,8 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  predecessor: Pick<DeclarationRecord, 'id' | 'text'> | null;
+  sequels: Pick<DeclarationRecord, 'id' | 'text'>[];
   reservedMessages: ReservedMessage[] | null;
   witnessComments: { witness: string; comment: string; at: string }[];
   watching: boolean;
@@ -168,6 +172,7 @@ export interface DeclarationList {
   declarations: DeclarationSummary[];
 }
 export type ActivityEvent =
+  | { type: 'sequel'; predecessorText: string }
   | { type: 'created' | 'goal' }
   | { type: 'reserve'; supporter: string }
   | { type: 'approved'; witness: string }

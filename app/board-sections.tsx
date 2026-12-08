@@ -141,12 +141,16 @@ export function Intro() {
 }
 
 export function Compose({
+  predecessor,
+  clearSequel,
   today,
   name,
   login,
   availableTags,
   create,
 }: {
+  predecessor?: DeclarationSummary;
+  clearSequel: () => void;
   availableTags: readonly Tag[];
   today?: string;
   name?: string;
@@ -154,12 +158,16 @@ export function Compose({
   create: (input: CreateDeclarationInput) => Promise<boolean>;
 }) {
   const textRef = useRef<HTMLInputElement>(null);
-  const [cadence, setCadence] = useState<Cadence>('daily');
-  const [target, setTarget] = useState('1');
-  const [goalType, setGoalType] = useState<GoalType>('streak');
+  const [cadence, setCadence] = useState<Cadence>(
+    predecessor?.cadence ?? 'daily',
+  );
+  const [target, setTarget] = useState(String(predecessor?.target ?? 1));
+  const [goalType, setGoalType] = useState<GoalType>(
+    predecessor?.goal.type ?? 'streak',
+  );
   const [requiresApproval, setRequiresApproval] = useState(false);
   const [goalValue, setGoalValue] = useState<number | string>(
-    defaultGoals.daily,
+    predecessor?.goal.value ?? defaultGoals.daily,
   );
   const [tags, setTags] = useState<Tag[]>([]);
   const { period, unit, maxTarget } = modes[cadence];
@@ -187,6 +195,7 @@ export function Compose({
     const pledgeGoal = input.get('pledgeGoal');
     if (
       await create({
+        predecessorId: predecessor?.id,
         draft: input.get('intent') === 'draft',
         ...(pledgeGoal ? { pledgeGoal: Number(pledgeGoal) } : {}),
         ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
@@ -202,6 +211,7 @@ export function Compose({
       })
     ) {
       form.reset();
+      if (predecessor) clearSequel();
       setCadence('daily');
       setTarget('1');
       setGoalType('streak');
@@ -220,6 +230,14 @@ export function Compose({
         </div>
       ) : (
         <form id="compose" onSubmit={submit}>
+          {predecessor && (
+            <div className="sequel-notice">
+              <span>『{predecessor.text}』の続編を宣言します</span>
+              <button type="button" onClick={clearSequel}>
+                解除
+              </button>
+            </div>
+          )}
           <fieldset className="template-field">
             <legend>テンプレートから始める</legend>
             <div className="template-options">
@@ -563,6 +581,10 @@ function activityMessage(entry: ActivityEntry) {
   const { type, author, text } = entry;
   const subject = `${author}さんが『${text}』`;
   switch (type) {
+    case 'sequel':
+      return entry.predecessorText
+        ? `${author}さんが『${entry.predecessorText}』の続編『${text}』を宣言しました`
+        : `${author}さんが続編『${text}』を宣言しました`;
     case 'created':
       return `${subject}を宣言しました`;
     case 'report': {

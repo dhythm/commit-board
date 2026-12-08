@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useBoard } from './board-context';
 import { BoardList } from './board-list';
 import { Card } from './declaration';
@@ -17,8 +17,45 @@ const orders = {
   new: '新着順',
 };
 
+function BoardCompose({
+  create,
+}: {
+  create: (input: CreateDeclarationInput) => Promise<boolean>;
+}) {
+  const { board, openLogin } = useBoard();
+  const params = useSearchParams();
+  const router = useRouter();
+  const sequelOf = params.get('sequelOf');
+  const predecessor = board?.declarations.find(
+    (record) =>
+      record.id === sequelOf &&
+      record.userId === board.user?.id &&
+      record.confirmed &&
+      !record.draft,
+  );
+  function clearSequel() {
+    const nextParams = new URLSearchParams(params);
+    nextParams.delete('sequelOf');
+    router.replace(nextParams.size ? `/?${nextParams}` : '/', {
+      scroll: false,
+    });
+  }
+  return (
+    <Compose
+      key={predecessor?.id ?? ''}
+      predecessor={predecessor}
+      clearSequel={clearSequel}
+      today={board?.now}
+      name={board?.user?.name}
+      login={openLogin}
+      availableTags={board?.availableTags ?? []}
+      create={create}
+    />
+  );
+}
+
 export default function Page() {
-  const { board, act, stampOf, create, openLogin, resetVersion } = useBoard();
+  const { board, act, stampOf, create, resetVersion } = useBoard();
   const router = useRouter();
   const [filter, setFilter] = useState('all');
   const [keyword, setKeyword] = useState('');
@@ -125,13 +162,9 @@ export default function Page() {
     <main className="wrap">
       <div className="hero">
         <Intro />
-        <Compose
-          today={board?.now}
-          name={board?.user?.name}
-          login={openLogin}
-          availableTags={tags}
-          create={submit}
-        />
+        <Suspense fallback={null}>
+          <BoardCompose create={submit} />
+        </Suspense>
       </div>
       {highlights.map(({ id, title, records }) =>
         records.length > 0 ? (
