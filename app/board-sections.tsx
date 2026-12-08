@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { modes, defaultGoals, visibilityLabels, yen } from './board-format';
 
 import type {
@@ -38,6 +40,7 @@ export function Header({
   advance: (days: number) => void;
   reset: () => void;
 }) {
+  const pathname = usePathname();
   return (
     <header className="top">
       <div className="wrap top-inner">
@@ -48,6 +51,21 @@ export function Header({
           <span className="brand-name">公言ボード</span>
           <span className="brand-sub">commit-board</span>
         </div>
+        <nav className="main-nav" aria-label="メインナビゲーション">
+          {Object.entries({
+            '/': 'みんなの宣言',
+            '/gallery': '達成ギャラリー',
+            '/me': 'マイボード',
+          }).map(([href, label]) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={pathname === href ? 'page' : undefined}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
         <div className="account">
           {name && <span>{name}さんでログイン中</span>}
           <button onClick={name ? logout : login}>
@@ -412,11 +430,9 @@ export function Overview({ stats }: { stats?: Stats }) {
 export function MyBoard({
   loggedIn,
   mine,
-  hidden,
 }: {
   loggedIn: boolean;
   mine: DeclarationSummary[];
-  hidden: boolean;
 }) {
   const longest = mine.reduce<DeclarationSummary | null>(
     (best, record) =>
@@ -452,7 +468,7 @@ export function MyBoard({
     ],
   ];
   return (
-    <div id="my-board" className="sheet" hidden={hidden}>
+    <div id="my-board" className="sheet">
       {!loggedIn ? (
         <p>ログインすると、自分の宣言とサマリーが見られます。</p>
       ) : (

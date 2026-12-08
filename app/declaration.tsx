@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { modes, visibilityLabels, yen } from './board-format';
 
 import type {
@@ -283,16 +285,15 @@ function Actions({ record, act, detail }: ActionProps) {
 export function Card({
   record,
   gallery,
-  open,
   act,
   stamped,
 }: ActionProps &
   Stamp & {
     gallery: boolean;
-    open: (id: string, button: HTMLButtonElement | null) => void;
   }) {
   const mode = modes[record.cadence];
-  const trigger = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
+  const href = `/declarations/${encodeURIComponent(record.id)}`;
   return (
     <article
       className={`card ${record.cadence}${record.currentPeriodDone ? ' complete' : ''}${record.goalAchieved ? ' achieved' : ''}`}
@@ -300,9 +301,9 @@ export function Card({
       onClick={(event) => {
         if (
           event.target instanceof Element &&
-          !event.target.closest('.checkin')
+          !event.target.closest('.checkin, a')
         )
-          open(record.id, trigger.current);
+          router.push(href);
       }}
     >
       {record.goalAchieved && (
@@ -315,14 +316,9 @@ export function Card({
         <span className="since">{monthDay(record.createdAt)}から</span>
       </div>
       <h3>
-        <button
-          ref={trigger}
-          className="detail-trigger"
-          id={`detail-${record.id}`}
-          aria-haspopup="dialog"
-        >
+        <Link href={href} className="detail-trigger" id={`detail-${record.id}`}>
           {record.text}
-        </button>
+        </Link>
       </h3>
       <div className="author">
         <Seal name={record.author} />
@@ -345,215 +341,175 @@ export function Card({
   );
 }
 
-export function Detail({
+export function DetailView({
   notify,
   record,
-  dialog,
-  onClose,
   act,
-  notice,
   stamped,
 }: Stamp & {
-  record: DeclarationDetail | null;
-  dialog: React.RefObject<HTMLDialogElement | null>;
-  onClose: () => void;
+  record: DeclarationDetail;
   act: Act;
-  notice: React.ReactNode;
   notify: (message: string) => void;
 }) {
-  const id = record?.id;
-  const shareLink = id
-    ? `${window.location.origin}/?d=${encodeURIComponent(id)}`
-    : '';
+  const id = record.id;
+  const shareLink = `${window.location.origin}/declarations/${encodeURIComponent(id)}`;
   const witnessCheer = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (id && dialog.current && !dialog.current.open) {
-      dialog.current.showModal();
-      dialog.current.scrollTo({ top: 0, behavior: 'instant' });
-    }
-  }, [id, dialog]);
 
   async function setWitness(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
-      id &&
-      (await act(id, 'witness', {
+      await act(id, 'witness', {
         witness: String(new FormData(event.currentTarget).get('witness')),
-      }))
+      })
     ) {
       requestAnimationFrame(() => witnessCheer.current?.focus());
     }
   }
   return (
-    <dialog
-      ref={dialog}
-      id="detail"
-      className={`${record?.currentPeriodDone ? 'complete' : ''}${record?.goalAchieved ? ' achieved' : ''}`}
-      aria-labelledby="detail-title"
-      data-id={id}
-      data-cadence={record?.cadence}
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === dialog.current) dialog.current?.close();
-      }}
-    >
-      {record && (
-        <div className="detail-body">
-          {record.goalAchieved && (
-            <span className="mangan" aria-hidden="true">
-              満願
-            </span>
-          )}
-          <div className="card-top">
-            <Badge cadence={record.cadence} target={record.target} />
-            <button
-              id="detail-close"
-              autoFocus
-              onClick={() => dialog.current?.close()}
-            >
-              <svg aria-hidden="true">
-                <use href="#close" />
-              </svg>
-              閉じる
-            </button>
-          </div>
-          <h2 id="detail-title">{record.text}</h2>
-          <p className="detail-meta">
-            <span className="author">
-              <Seal name={record.author} />
-              <span className="name">{record.author}</span>
-            </span>
-            <span>
-              開始日 <time dateTime={record.createdAt}>{record.createdAt}</time>
-            </span>
-          </p>
-          <dl className="stats detail-stats">
-            <div>
-              <dt>現在の連続</dt>
-              <dd className="streak-now">
-                {record.streak}
-                {modes[record.cadence].unit}
-              </dd>
-            </div>
-            <div>
-              <dt>最長連続</dt>
-              <dd className="longest">
-                {record.longestStreak}
-                {modes[record.cadence].unit}
-              </dd>
-            </div>
-            <div>
-              <dt>累計</dt>
-              <dd className="count">{record.total}回</dd>
-            </div>
-            <div>
-              <dt>達成率</dt>
-              <dd className="rate">{record.achievementRate}%</dd>
-            </div>
-          </dl>
-          <Chips record={record} />
-          <History record={record} detail stamped={stamped} />
-          <Actions record={record} act={act} detail />
-          <Goal record={record} detail act={act} />
-          <section className="witness-panel visibility-panel">
-            <h3>公開範囲</h3>
-            <label className="field">
-              現在の公開範囲
-              <select
-                value={record.visibility}
-                onChange={(event) =>
-                  act(
-                    record.id,
-                    'visibility',
-                    { visibility: event.target.value as Visibility },
-                    '公開範囲を変更しました。',
-                  )
-                }
-              >
-                {Object.entries(visibilityLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              共有リンク
-              <input readOnly value={shareLink} />
-            </label>
-            {record.visibility === 'limited' && (
-              <p>このリンクを知っている人は見られます。</p>
-            )}
-            <button
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(shareLink);
-                  notify('共有リンクをコピーしました。');
-                } catch {
-                  notify(
-                    'コピーできませんでした。共有リンク欄からコピーしてください。',
-                  );
-                }
-              }}
-            >
-              共有リンクをコピー
-            </button>
-          </section>
-          <section className="witness-panel">
-            <h3>証人（モック）</h3>
-            <form
-              id="set-witness"
-              hidden={Boolean(record.witness)}
-              onSubmit={setWitness}
-            >
-              <label>
-                証人の名前
-                <input
-                  name="witness"
-                  required
-                  pattern=".*\S.*"
-                  title="証人の名前を入力してください"
-                />
-              </label>
-              <button className="primary">証人を設定</button>
-            </form>
-            <div id="witness-support" hidden={!record.witness}>
-              <span className="witness-name">
-                <Seal name={record.witness ?? '　'} />
-                {record.witness}さん
-              </span>
-              <span className="witness-count" aria-live="polite">
-                証人の応援 {record.witnessCheers}
-              </span>
-              <button
-                ref={witnessCheer}
-                className="witness-cheer"
-                onClick={() => act(record.id, 'witness-cheer', {})}
-              >
-                証人として応援
-              </button>
-            </div>
-          </section>
-          <section className="pledges">
-            <h3>応援プレッジ履歴</h3>
-            <p className="no-pledges" hidden={record.pledges.length > 0}>
-              まだ応援プレッジがありません。「応援する」から約束できます。
-            </p>
-            <ul className="pledge-history">
-              {record.pledges.map(({ supporter, amount, at }, index) => (
-                <li key={record.pledges.length - index}>
-                  <span>{supporter}さん</span>
-                  <span className="amount">{yen(amount)}</span>
-                  <time dateTime={at}>{at}</time>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <p id="detail-notice" role="status">
-            {notice}
-          </p>
-        </div>
+    <div className="detail-body">
+      {record.goalAchieved && (
+        <span className="mangan" aria-hidden="true">
+          満願
+        </span>
       )}
-    </dialog>
+      <div className="card-top">
+        <Badge cadence={record.cadence} target={record.target} />
+        <Link href="/" id="detail-close">
+          一覧に戻る
+        </Link>
+      </div>
+      <h2 id="detail-title">{record.text}</h2>
+      <p className="detail-meta">
+        <span className="author">
+          <Seal name={record.author} />
+          <span className="name">{record.author}</span>
+        </span>
+        <span>
+          開始日 <time dateTime={record.createdAt}>{record.createdAt}</time>
+        </span>
+      </p>
+      <dl className="stats detail-stats">
+        <div>
+          <dt>現在の連続</dt>
+          <dd className="streak-now">
+            {record.streak}
+            {modes[record.cadence].unit}
+          </dd>
+        </div>
+        <div>
+          <dt>最長連続</dt>
+          <dd className="longest">
+            {record.longestStreak}
+            {modes[record.cadence].unit}
+          </dd>
+        </div>
+        <div>
+          <dt>累計</dt>
+          <dd className="count">{record.total}回</dd>
+        </div>
+        <div>
+          <dt>達成率</dt>
+          <dd className="rate">{record.achievementRate}%</dd>
+        </div>
+      </dl>
+      <Chips record={record} />
+      <History record={record} detail stamped={stamped} />
+      <Actions record={record} act={act} detail />
+      <Goal record={record} detail act={act} />
+      <section className="witness-panel visibility-panel">
+        <h3>公開範囲</h3>
+        <label className="field">
+          現在の公開範囲
+          <select
+            value={record.visibility}
+            onChange={(event) =>
+              act(
+                record.id,
+                'visibility',
+                { visibility: event.target.value as Visibility },
+                '公開範囲を変更しました。',
+              )
+            }
+          >
+            {Object.entries(visibilityLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          共有リンク
+          <input readOnly value={shareLink} />
+        </label>
+        {record.visibility === 'limited' && (
+          <p>このリンクを知っている人は見られます。</p>
+        )}
+        <button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(shareLink);
+              notify('共有リンクをコピーしました。');
+            } catch {
+              notify(
+                'コピーできませんでした。共有リンク欄からコピーしてください。',
+              );
+            }
+          }}
+        >
+          共有リンクをコピー
+        </button>
+      </section>
+      <section className="witness-panel">
+        <h3>証人（モック）</h3>
+        <form
+          id="set-witness"
+          hidden={Boolean(record.witness)}
+          onSubmit={setWitness}
+        >
+          <label>
+            証人の名前
+            <input
+              name="witness"
+              required
+              pattern=".*\S.*"
+              title="証人の名前を入力してください"
+            />
+          </label>
+          <button className="primary">証人を設定</button>
+        </form>
+        <div id="witness-support" hidden={!record.witness}>
+          <span className="witness-name">
+            <Seal name={record.witness ?? '　'} />
+            {record.witness}さん
+          </span>
+          <span className="witness-count" aria-live="polite">
+            証人の応援 {record.witnessCheers}
+          </span>
+          <button
+            ref={witnessCheer}
+            className="witness-cheer"
+            onClick={() => act(record.id, 'witness-cheer', {})}
+          >
+            証人として応援
+          </button>
+        </div>
+      </section>
+      <section className="pledges">
+        <h3>応援プレッジ履歴</h3>
+        <p className="no-pledges" hidden={record.pledges.length > 0}>
+          まだ応援プレッジがありません。「応援する」から約束できます。
+        </p>
+        <ul className="pledge-history">
+          {record.pledges.map(({ supporter, amount, at }, index) => (
+            <li key={record.pledges.length - index}>
+              <span>{supporter}さん</span>
+              <span className="amount">{yen(amount)}</span>
+              <time dateTime={at}>{at}</time>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }
