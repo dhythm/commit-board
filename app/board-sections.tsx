@@ -24,11 +24,17 @@ function weekdayOf(isoDate: string) {
 }
 
 export function Header({
+  name,
+  login,
+  logout,
   today,
   advance,
   reset,
 }: {
   today?: string;
+  name?: string;
+  login: () => void;
+  logout: () => void;
   advance: (days: number) => void;
   reset: () => void;
 }) {
@@ -41,6 +47,12 @@ export function Header({
           </span>
           <span className="brand-name">公言ボード</span>
           <span className="brand-sub">commit-board</span>
+        </div>
+        <div className="clock-buttons">
+          {name && <span>{name}さんでログイン中</span>}
+          <button onClick={name ? logout : login}>
+            {name ? 'ログアウト' : 'ログイン'}
+          </button>
         </div>
         <div className="clock" role="group" aria-label="デモ時計">
           <span className="date">
@@ -110,10 +122,14 @@ export function Intro() {
 }
 
 export function Compose({
+  name,
+  login,
   availableTags,
   create,
 }: {
   availableTags: readonly Tag[];
+  name?: string;
+  login: () => void;
   create: (input: CreateDeclarationInput) => Promise<boolean>;
 }) {
   const [cadence, setCadence] = useState<Cadence>('daily');
@@ -136,7 +152,6 @@ export function Compose({
     const input = new FormData(form);
     if (
       await create({
-        author: String(input.get('author')),
         text: String(input.get('text')),
         witness: String(input.get('witness')),
         visibility: input.get('visibility') as Visibility,
@@ -158,141 +173,144 @@ export function Compose({
   return (
     <section className="sheet compose" aria-labelledby="compose-title">
       <h2 id="compose-title">新しい宣言</h2>
-      <form id="compose" onSubmit={submit}>
-        <div className="vow">
-          <div className="vow-line">
-            <label className="blank blank-name">
+      {!name ? (
+        <div>
+          <p>宣言するにはログインしてください。</p>
+          <button onClick={login}>ログイン</button>
+        </div>
+      ) : (
+        <form id="compose" onSubmit={submit}>
+          <div className="vow">
+            <div className="vow-line">
+              <strong className="blank blank-name">{name}</strong>
+              <span className="vow-word">は、</span>
+            </div>
+            <div className="vow-line">
+              <label className="blank blank-text">
+                <input name="text" required placeholder="毎朝15分、散歩する" />
+                <span className="caption">宣言文</span>
+              </label>
+              <span className="vow-word">を、</span>
+            </div>
+            <div className="vow-line">
+              <fieldset className="cadence">
+                <legend className="sr-only">頻度</legend>
+                <div className="segments">
+                  {Object.entries(modes).map(([value, mode]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name="cadence"
+                        value={value}
+                        checked={cadence === value}
+                        onChange={() => changeCadence(value as Cadence)}
+                      />
+                      <span>{mode.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <span className="caption" aria-hidden="true">
+                  頻度
+                </span>
+              </fieldset>
+              <span className="vow-tail">
+                <label className="blank blank-num">
+                  <input
+                    type="number"
+                    name="target"
+                    min="1"
+                    max={maxTarget}
+                    step="1"
+                    value={target}
+                    onChange={(event) => setTarget(event.target.value)}
+                    required
+                  />
+                  <span className="caption">
+                    1周期の目標回数（
+                    <span id="target-unit">
+                      1〜{maxTarget}回/{period}
+                    </span>
+                    ）
+                  </span>
+                </label>
+                <span className="vow-word">回、やります。</span>
+              </span>
+            </div>
+          </div>
+          <div className="terms">
+            <label className="field">
+              ゴールの種類
+              <select
+                name="goalType"
+                value={goalType}
+                onChange={(event) =>
+                  setGoalType(event.target.value as GoalType)
+                }
+              >
+                <option value="streak">連続で達成</option>
+                <option value="total">累計で達成</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>
+                目標値（
+                <span id="goal-unit">
+                  {goalType === 'streak' ? unit : '回'}
+                </span>
+                ）
+              </span>
               <input
-                name="author"
+                type="number"
+                name="goalValue"
+                min="1"
+                max={goalType === 'streak' ? 1000 : 10000}
+                value={goalValue}
+                onChange={(event) => setGoalValue(event.target.value)}
                 required
-                placeholder="ユウタ"
-                autoComplete="nickname"
               />
-              <span className="caption">名前</span>
             </label>
-            <span className="vow-word">は、</span>
-          </div>
-          <div className="vow-line">
-            <label className="blank blank-text">
-              <input name="text" required placeholder="毎朝15分、散歩する" />
-              <span className="caption">宣言文</span>
+            <label className="field">
+              証人の名前（任意）
+              <input name="witness" placeholder="ハル" />
             </label>
-            <span className="vow-word">を、</span>
-          </div>
-          <div className="vow-line">
-            <fieldset className="cadence">
-              <legend className="sr-only">頻度</legend>
-              <div className="segments">
-                {Object.entries(modes).map(([value, mode]) => (
-                  <label key={value}>
+            <label className="field compose-visibility">
+              公開範囲
+              <select name="visibility" defaultValue="public">
+                {Object.entries(visibilityLabels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}（{visibilityHints[value as Visibility]}）
+                  </option>
+                ))}
+              </select>
+            </label>
+            <fieldset className="tag-field">
+              <legend>タグ（任意・3つまで）</legend>
+              <div id="tag-options">
+                {availableTags.map((tag) => (
+                  <label key={tag}>
                     <input
-                      type="radio"
-                      name="cadence"
-                      value={value}
-                      checked={cadence === value}
-                      onChange={() => changeCadence(value as Cadence)}
+                      type="checkbox"
+                      name="tags"
+                      value={tag}
+                      checked={tags.includes(tag)}
+                      disabled={tags.length >= 3 && !tags.includes(tag)}
+                      onChange={(event) =>
+                        setTags(
+                          event.target.checked
+                            ? [...tags, tag]
+                            : tags.filter((value) => value !== tag),
+                        )
+                      }
                     />
-                    <span>{mode.label}</span>
+                    <span>{tag}</span>
                   </label>
                 ))}
               </div>
-              <span className="caption" aria-hidden="true">
-                頻度
-              </span>
             </fieldset>
-            <span className="vow-tail">
-              <label className="blank blank-num">
-                <input
-                  type="number"
-                  name="target"
-                  min="1"
-                  max={maxTarget}
-                  step="1"
-                  value={target}
-                  onChange={(event) => setTarget(event.target.value)}
-                  required
-                />
-                <span className="caption">
-                  1周期の目標回数（
-                  <span id="target-unit">
-                    1〜{maxTarget}回/{period}
-                  </span>
-                  ）
-                </span>
-              </label>
-              <span className="vow-word">回、やります。</span>
-            </span>
+            <button className="seal-button submit">宣言する</button>
           </div>
-        </div>
-        <div className="terms">
-          <label className="field">
-            ゴールの種類
-            <select
-              name="goalType"
-              value={goalType}
-              onChange={(event) => setGoalType(event.target.value as GoalType)}
-            >
-              <option value="streak">連続で達成</option>
-              <option value="total">累計で達成</option>
-            </select>
-          </label>
-          <label className="field">
-            <span>
-              目標値（
-              <span id="goal-unit">{goalType === 'streak' ? unit : '回'}</span>
-              ）
-            </span>
-            <input
-              type="number"
-              name="goalValue"
-              min="1"
-              max={goalType === 'streak' ? 1000 : 10000}
-              value={goalValue}
-              onChange={(event) => setGoalValue(event.target.value)}
-              required
-            />
-          </label>
-          <label className="field">
-            証人の名前（任意）
-            <input name="witness" placeholder="ハル" />
-          </label>
-          <label className="field compose-visibility">
-            公開範囲
-            <select name="visibility" defaultValue="public">
-              {Object.entries(visibilityLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}（{visibilityHints[value as Visibility]}）
-                </option>
-              ))}
-            </select>
-          </label>
-          <fieldset className="tag-field">
-            <legend>タグ（任意・3つまで）</legend>
-            <div id="tag-options">
-              {availableTags.map((tag) => (
-                <label key={tag}>
-                  <input
-                    type="checkbox"
-                    name="tags"
-                    value={tag}
-                    checked={tags.includes(tag)}
-                    disabled={tags.length >= 3 && !tags.includes(tag)}
-                    onChange={(event) =>
-                      setTags(
-                        event.target.checked
-                          ? [...tags, tag]
-                          : tags.filter((value) => value !== tag),
-                      )
-                    }
-                  />
-                  <span>{tag}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <button className="seal-button submit">宣言する</button>
-        </div>
-      </form>
+        </form>
+      )}
     </section>
   );
 }
@@ -392,17 +410,11 @@ export function Overview({ stats }: { stats?: Stats }) {
 }
 
 export function MyBoard({
-  busy,
-  authors,
-  author,
-  selectAuthor,
+  loggedIn,
   mine,
   hidden,
 }: {
-  busy: boolean;
-  authors: string[];
-  author: string;
-  selectAuthor: (name: string) => void;
+  loggedIn: boolean;
   mine: DeclarationSummary[];
   hidden: boolean;
 }) {
@@ -441,29 +453,18 @@ export function MyBoard({
   ];
   return (
     <div id="my-board" className="sheet" hidden={hidden}>
-      <label className="field">
-        自分として見る宣言者（モック）
-        <select
-          id="my-author"
-          value={author}
-          onChange={(event) => selectAuthor(event.target.value)}
-          disabled={busy || !authors.length}
-        >
-          {authors.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
+      {!loggedIn ? (
+        <p>ログインすると、自分の宣言とサマリーが見られます。</p>
+      ) : (
+        <dl id="my-summary" className="stats overview-tiles">
+          {tiles.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
           ))}
-        </select>
-      </label>
-      <dl id="my-summary" className="stats overview-tiles">
-        {tiles.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+        </dl>
+      )}
     </div>
   );
 }

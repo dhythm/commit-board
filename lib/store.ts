@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { desc, eq, getTableColumns, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
+import { InvalidInput } from './errors';
 import { readRecords, insertRecord, seedDatabase } from './db/records';
 import { activity, checkins, declarations, meta, pledges } from './db/schema';
 import { activityEntry, dayMs, describe, periodStart } from './domain';
@@ -14,15 +15,15 @@ import {
   type Pledge,
   type PledgeInput,
   type Stats,
+  type SessionUser,
   type Tag,
   type WitnessInput,
 } from './types';
-export { TAGS };
+export { TAGS, InvalidInput };
 type Raw<Input> = { [Key in keyof Input]?: unknown };
 const maxTargets = { daily: 3, weekly: 7, monthly: 30 };
 const defaultGoals = { daily: 30, weekly: 12, monthly: 6 };
 const isPublic = eq(declarations.visibility, 'public');
-export class InvalidInput extends Error {}
 
 async function transaction<Result>(
   operation: (db: PgliteDatabase) => Promise<Result>,
@@ -56,29 +57,26 @@ async function withRecord<Result>(
     return record ? operation(db, record, await readClock(db)) : null;
   });
 }
-export async function getDeclaration(id: string, viewer?: string) {
+export async function getDeclaration(id: string, viewerUserId?: string) {
   return withRecord(id, (db, record, now) =>
-    record.visibility === 'private' && record.author !== viewer
+    record.visibility === 'private' &&
+    (!viewerUserId || record.userId !== viewerUserId)
       ? null
       : describe(record, now, true),
   );
 }
 export async function listDeclarations(
-  viewer?: string,
+  viewerUserId?: string,
 ): Promise<DeclarationList> {
   return transaction(async (db) => {
     const now = await readClock(db);
-    const authors = await db
-      .select({ author: declarations.author })
-      .from(declarations)
-      .orderBy(desc(declarations.position));
     const records = await readRecords(
       db,
-      (viewer && or(isPublic, eq(declarations.author, viewer))) || isPublic,
+      (viewerUserId && or(isPublic, eq(declarations.userId, viewerUserId))) ||
+        isPublic,
     );
     return {
       now,
-      authors: [...new Set(authors.map((row) => row.author))],
       availableTags: TAGS,
       declarations: records.map((record) => describe(record, now)),
     };
@@ -214,16 +212,17 @@ export async function setVisibility(
   });
 }
 
-export async function createDeclaration(input: Raw<CreateDeclarationInput>) {
-  const { author, text, cadence } = input ?? {};
+export async function createDeclaration(
+  input: Raw<CreateDeclarationInput>,
+  user: Pick<SessionUser, 'id' | 'name'>,
+) {
+  const { text, cadence } = input ?? {};
   if (
-    typeof author !== 'string' ||
-    !author.trim() ||
     typeof text !== 'string' ||
     !text.trim() ||
     (cadence !== 'daily' && cadence !== 'weekly' && cadence !== 'monthly')
   ) {
-    throw new InvalidInput('宣言文、名前、頻度を確認してください。');
+    throw new InvalidInput('宣言文と頻度を確認してください。');
   }
   const {
     target = 1,
@@ -267,7 +266,8 @@ export async function createDeclaration(input: Raw<CreateDeclarationInput>) {
     const record: DeclarationRecord = {
       id: randomUUID(),
       visibility: validateVisibility(visibility),
-      author: author.trim(),
+      author: user.name,
+      userId: user.id,
       text: text.trim(),
       cadence,
       target,

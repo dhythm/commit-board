@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { closeDb, getDb } from './db/client';
-import { declarations } from './db/schema';
+import { declarations, sessions } from './db/schema';
+import { getSessionUser, listMockUsers, logout, mockLogin } from './auth';
 import {
   addCheckin,
   addCheer,
@@ -22,13 +23,16 @@ import {
 } from './store';
 import type { CreateDeclarationInput } from './types';
 
-const create = (options: Partial<CreateDeclarationInput> = {}) =>
-  createDeclaration({
-    author: 'ユウ',
-    text: '読書する',
-    cadence: 'daily',
-    ...options,
-  });
+const owner = { id: 'seed-user-1', name: 'ユウタ' };
+const create = (options: Partial<CreateDeclarationInput> = {}, user = owner) =>
+  createDeclaration(
+    {
+      text: '読書する',
+      cadence: 'daily',
+      ...options,
+    },
+    user,
+  );
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -36,6 +40,59 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('モックログイン', () => {
+  it('既存ユーザーの連携は重複せず、ログアウトは該当セッションだけを削除する', async () => {
+    const first = await mockLogin('line', { userId: owner.id });
+    const second = await mockLogin('line', { userId: owner.id });
+    await mockLogin('google', { userId: owner.id });
+    expect(
+      (await listMockUsers()).find((user) => user.id === owner.id)?.providers,
+    ).toEqual(['google', 'line']);
+    expect(second.session.token).not.toBe(first.session.token);
+    await logout(first.session.token);
+    expect(await getSessionUser(first.session.token)).toBeNull();
+    expect(await getSessionUser(second.session.token)).toEqual(second.user);
+  });
+  it('新規ユーザー・連携・セッションを永続化し、リセットでシードに戻す', async () => {
+    const initial = await listMockUsers();
+    expect(initial).toHaveLength(10);
+    const { user, session } = await mockLogin('google', { name: ' テスト ' });
+    await closeDb();
+    expect(await getSessionUser(session.token)).toEqual(user);
+    expect(await listMockUsers()).toContainEqual({
+      id: user.id,
+      name: 'テスト',
+      providers: ['google'],
+    });
+    await resetAll();
+    expect(await listMockUsers()).toEqual(initial);
+    expect(await getSessionUser(session.token)).toBeNull();
+  });
+  it('期限ちょうどでセッションを削除し、不明なトークンも受け付けない', async () => {
+    const { session } = await mockLogin('line', { userId: owner.id });
+    expect(session.expiresAt).toBe('2021-01-08T12:34:56.000Z');
+    vi.setSystemTime(new Date(session.expiresAt));
+    expect(await getSessionUser(session.token)).toBeNull();
+    expect(await (await getDb()).select().from(sessions)).toEqual([]);
+    expect(await getSessionUser('unknown')).toBeNull();
+  });
+  it('不正なプロバイダ・名前・ユーザー指定を拒否する', async () => {
+    await expect(mockLogin('other', { userId: owner.id })).rejects.toThrow(
+      InvalidInput,
+    );
+    for (const selection of [
+      { name: '' },
+      { name: '  ' },
+      { name: '字'.repeat(51) },
+      { userId: 'unknown' },
+      {},
+      { name: '名前', userId: owner.id },
+    ]) {
+      await expect(mockLogin('line', selection)).rejects.toThrow(InvalidInput);
+    }
+  });
+});
 
 it('実DBの作成・取得・更新と、Drizzleでの削除がstoreに反映される', async () => {
   const { id } = await create({ tags: [TAGS[0]] });
@@ -58,7 +115,7 @@ it('接続を閉じて開き直しても宣言・履歴・プレッジ・時計�
   await addPledge(id, { supporter: 'ソラ', amount: 500 });
   await setVisibility(id, { visibility: 'limited' });
   const record = await getDeclaration(id);
-  expect(record?.visibility).toBe('limited');
+  expect(record).toMatchObject({ visibility: 'limited', userId: owner.id });
   const feed = await getActivity();
   await closeDb();
   expect(await getClock()).toBe('2021-01-03');
@@ -78,6 +135,21 @@ it('同時チェックインでも目標を超えず、ゴールは一度だけ�
 });
 
 describe('宣言の公開範囲', () => {
+  it('旧DBではシードだけに所有者を補い、同じ名前の追加宣言は引き取らない', async () => {
+    const { id } = await create();
+    await (
+      await getDb()
+    ).$client.exec(
+      'ALTER TABLE declarations DROP COLUMN user_id; DROP TABLE session, account, "user"',
+    );
+    await closeDb();
+    expect(await listMockUsers()).toHaveLength(10);
+    expect(await getDeclaration('seed-1')).toMatchObject({ userId: owner.id });
+    expect(await getDeclaration(id)).toMatchObject({ userId: null });
+    await setVisibility(id, { visibility: 'private' });
+    expect(await getDeclaration(id)).toBeNull();
+    expect(await getDeclaration(id, owner.id)).toBeNull();
+  });
   it('旧スキーマで保存した宣言と履歴を全員に公開として引き継ぐ', async () => {
     const { id } = await create();
     await addCheckin(id);
@@ -89,13 +161,14 @@ describe('宣言の公開範囲', () => {
     expect(await getDeclaration(id)).toEqual(original);
   });
 
-  it('一覧は公開分と本人の宣言だけを返し、宣言者名は全員分を出現順に返す', async () => {
+  it('一覧は公開分と本人の宣言だけを返し、同名の他人には公開しない', async () => {
     const initial = await listDeclarations();
-    const shared = await create({ author: '公開の人' });
+    const shared = await create();
     expect(shared.visibility).toBe('public');
     const limited = await create({ visibility: 'limited' });
     const hidden = await create({ visibility: 'private' });
-    const other = await create({ visibility: 'private', author: '別の人' });
+    const { user } = await mockLogin('google', { name: owner.name });
+    const other = await create({ visibility: 'private' }, user);
     const db = await getDb();
     for (const record of [shared, limited, hidden]) {
       expect(
@@ -106,29 +179,23 @@ describe('宣言の公開範囲', () => {
       ).toMatchObject([{ visibility: record.visibility }]);
     }
     const everyone = [shared, ...initial.declarations];
-    for (const viewer of [undefined, '', '公開の人']) {
+    for (const viewer of [undefined, '', owner.name]) {
       const list = await listDeclarations(viewer);
       expect(list.declarations).toEqual(everyone);
-      expect(list.authors).toEqual([
-        '別の人',
-        'ユウ',
-        '公開の人',
-        ...initial.authors,
-      ]);
       expect(await getDeclaration(hidden.id, viewer)).toBeNull();
       expect((await getDeclaration(limited.id, viewer))?.visibility).toBe(
         'limited',
       );
     }
-    expect((await listDeclarations('ユウ')).declarations).toEqual([
+    expect((await listDeclarations(owner.id)).declarations).toEqual([
       hidden,
       limited,
       ...everyone,
     ]);
-    expect((await getDeclaration(hidden.id, 'ユウ'))?.visibility).toBe(
+    expect((await getDeclaration(hidden.id, owner.id))?.visibility).toBe(
       'private',
     );
-    expect(await getDeclaration(other.id, 'ユウ')).toBeNull();
+    expect(await getDeclaration(other.id, owner.id)).toBeNull();
   });
 
   it('公開範囲だけを変更し、統計と過去のフィードも現在の公開範囲で絞る', async () => {
@@ -148,7 +215,7 @@ describe('宣言の公開範囲', () => {
       expect((await setVisibility(id, { visibility }))?.visibility).toBe(
         visibility,
       );
-      expect(await getDeclaration(id, 'ユウ')).toEqual({
+      expect(await getDeclaration(id, owner.id)).toEqual({
         ...original,
         visibility,
       });
@@ -160,12 +227,14 @@ describe('宣言の公開範囲', () => {
     expect(await getActivity(5)).toEqual(publicFeed);
     for (const visibility of ['unknown', null]) {
       await expect(
-        createDeclaration({
-          author: 'ユウ',
-          text: '読む',
-          cadence: 'daily',
-          visibility,
-        }),
+        createDeclaration(
+          {
+            text: '読む',
+            cadence: 'daily',
+            visibility,
+          },
+          owner,
+        ),
       ).rejects.toThrow(InvalidInput);
       await expect(setVisibility(id, { visibility })).rejects.toThrow(
         InvalidInput,
@@ -326,7 +395,6 @@ describe('応援・証人・フィード', () => {
     const before = await getActivity();
     for (const input of [
       { cadence: 'yearly' },
-      { author: '' },
       { text: ' ' },
       { tags: ['生活', '生活'] },
       { tags: ['未知'] },
@@ -335,12 +403,14 @@ describe('応援・証人・フィード', () => {
       { goalValue: 0 },
     ]) {
       await expect(
-        createDeclaration({
-          author: 'A',
-          text: 'B',
-          cadence: 'daily',
-          ...input,
-        }),
+        createDeclaration(
+          {
+            text: 'B',
+            cadence: 'daily',
+            ...input,
+          },
+          owner,
+        ),
       ).rejects.toThrow(InvalidInput);
     }
     await expect(

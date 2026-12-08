@@ -167,6 +167,12 @@ const examples: Example[] = [
   ],
 ];
 
+export const seedUsers = examples.map(([name], index) => ({
+  id: `seed-user-${index + 1}`,
+  name,
+  email: `seed-${index + 1}@example.com`,
+}));
+
 export function generateSeed(
   today: string,
   periodStart: (date: string, cadence: Cadence, step: number) => Date,
@@ -215,6 +221,7 @@ export function generateSeed(
       }));
       return {
         id: `seed-${index + 1}`,
+        userId: seedUsers[index].id,
         visibility,
         author,
         text,

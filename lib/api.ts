@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { InvalidInput } from './store';
+import { InvalidInput, LoginRequired } from './errors';
 
 export async function readBody(
   request: Request,
@@ -33,10 +33,16 @@ function json(value: unknown, status: number) {
 export async function respond(operation: () => unknown, status = 200) {
   try {
     const value = await operation();
+    if (value instanceof NextResponse) {
+      value.headers.set('Cache-Control', 'no-store');
+      return value;
+    }
     return value === null
       ? json({ error: '見つかりませんでした。' }, 404)
       : json(value, status);
   } catch (error) {
+    if (error instanceof LoginRequired)
+      return json({ error: error.message }, 401);
     if (error instanceof InvalidInput)
       return json({ error: error.message }, 400);
     console.error(error);

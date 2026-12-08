@@ -1,8 +1,16 @@
 import { desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { seedData } from '../domain';
+import { seedUsers } from '../seed';
 import type { DeclarationRecord } from '../types';
-import { activity, checkins, declarations, meta, pledges } from './schema';
+import {
+  activity,
+  checkins,
+  declarations,
+  meta,
+  pledges,
+  users,
+} from './schema';
 
 export async function insertRecord(
   db: PgliteDatabase,
@@ -22,11 +30,23 @@ export async function insertRecord(
       .values(gifts.map((gift) => ({ declarationId: row.id, ...gift })));
 }
 
+export async function insertSeedUsers(db: PgliteDatabase) {
+  const timestamp = new Date(Date.now()).toISOString();
+  await db.insert(users).values(
+    seedUsers.map((user) => ({
+      ...user,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    })),
+  );
+}
+
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE declarations, checkins, pledges, activity, meta RESTART IDENTITY`,
+    sql`TRUNCATE declarations, checkins, pledges, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
+  await insertSeedUsers(db);
   const now = new Date(Date.now()).toISOString().slice(0, 10);
   const { records, entries } = seedData(now);
   for (const record of records.reverse()) await insertRecord(db, record);

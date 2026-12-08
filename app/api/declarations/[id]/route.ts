@@ -1,12 +1,15 @@
+import type { NextRequest } from 'next/server';
+import { currentUser } from '../../../../lib/auth';
 import { respond } from '../../../../lib/api';
 import { getDeclaration } from '../../../../lib/store';
 
 export const dynamic = 'force-dynamic';
 
 export function GET(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const viewer = new URL(request.url).searchParams.get('viewer') ?? undefined;
-  return respond(async () => getDeclaration((await params).id, viewer));
+  return respond(async () =>
+    getDeclaration((await params).id, (await currentUser(request))?.id),
+  );
 }

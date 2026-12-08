@@ -1,8 +1,9 @@
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
-import { seedDatabase } from './records';
-import { createTables, declarations } from './schema';
+import { sql } from 'drizzle-orm';
+import { seedDatabase, insertSeedUsers } from './records';
+import { createTables, meta, users } from './schema';
 
 async function connect() {
   const client = new PGlite(
@@ -15,11 +16,19 @@ async function connect() {
     );
     const db = drizzle(client);
     await db.transaction(async (tx) => {
-      if (
-        !(await tx.select({ id: declarations.id }).from(declarations).limit(1))
-          .length
-      )
+      await tx.execute(
+        sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS user_id text REFERENCES "user"`,
+      );
+      if (!(await tx.select().from(meta).limit(1)).length)
         await seedDatabase(tx);
+      else if (
+        !(await tx.select({ id: users.id }).from(users).limit(1)).length
+      ) {
+        await insertSeedUsers(tx);
+        await tx.execute(
+          sql`UPDATE declarations d SET user_id = u.id FROM "user" u WHERE d.user_id IS NULL AND d.id = replace(u.id, 'seed-user-', 'seed-') AND d.author = u.name`,
+        );
+      }
     });
     return db;
   } catch (error) {

@@ -102,7 +102,7 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .vow .blank input:focus-visible { outline: none; border-bottom-color: var(--shu); box-shadow: 0 2px 0 var(--shu); }
 .vow .blank input::placeholder { color: #A7ADA6; }
 .caption { font: 400 11px/1.4 var(--gothic); color: var(--nezumi); white-space: nowrap; }
-.blank-name { width: min(100%, 7.5em); }
+.blank-name { max-width: 100%; overflow-wrap: anywhere; }
 .blank-text { flex: 1 1 0; }
 .vow-line:nth-child(2) { flex-wrap: nowrap; }
 .blank-num { width: 3.2em; }
@@ -287,14 +287,14 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .activity time, #activity-empty { font-size: 12px; color: var(--nezumi); }
 
 #my-board { display: grid; gap: 14px; padding: 18px 20px; margin-bottom: 20px; }
-#my-author { width: auto; max-width: 100%; justify-self: start; }
 
 /* ---------- 詳細ダイアログ ---------- */
-#detail {
+#detail, #login-dialog {
   width: min(94vw, 760px); max-height: 90dvh; margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain;
   background: var(--paper); color: var(--sumi); border: 0; border-radius: 8px; box-shadow: 0 30px 80px -20px rgba(36, 41, 43, .5);
 }
-#detail::backdrop { background: rgba(36, 41, 43, .55); }
+#login-dialog { width: min(94vw, 480px); }
+#detail::backdrop, #login-dialog::backdrop { background: rgba(36, 41, 43, .55); }
 #detail[open] { animation: sheet-in .22s ease-out; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(10px); } }
 .detail-body { position: relative; display: grid; gap: 20px; padding: clamp(20px, 4vw, 40px); overflow-wrap: anywhere; }

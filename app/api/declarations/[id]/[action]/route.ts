@@ -1,14 +1,18 @@
+import type { NextRequest } from 'next/server';
+import { requireUser } from '../../../../../lib/auth';
 import { readBody, respond } from '../../../../../lib/api';
 import * as store from '../../../../../lib/store';
 
 export const dynamic = 'force-dynamic';
 
 export function POST(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string; action: string }> },
 ) {
   return respond(async () => {
+    const user = await requireUser(request);
     const { id, action } = await params;
+    if (!(await store.getDeclaration(id, user.id))) return null;
     switch (action) {
       case 'visibility':
         return store.setVisibility(id, await readBody(request));

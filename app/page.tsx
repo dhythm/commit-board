@@ -11,6 +11,7 @@ import {
   Activity,
 } from './board-sections';
 import { Card, Detail, type Act } from './declaration';
+import { LoginDialog } from './login-dialog';
 
 import type {
   ActivityEntry,
@@ -20,9 +21,11 @@ import type {
   DeclarationList,
   Stats,
   Tag,
+  SessionUser,
+  MockUser,
 } from '../lib/types';
 type Board = DeclarationList & {
-  viewer: string;
+  user: SessionUser | null;
   stats: Stats;
   entries: ActivityEntry[];
 };
@@ -38,6 +41,8 @@ const orders = {
   pledgeTotal: '応援総額順',
   new: '新着順',
 };
+
+class SessionExpired extends Error {}
 
 async function api<Result = unknown>(
   path: string,
@@ -58,6 +63,8 @@ async function api<Result = unknown>(
     cache: 'no-store',
   });
   if (!response.ok) {
+    if (response.status === 401)
+      throw new SessionExpired('ログインしてください。');
     const body: unknown = await response.json();
     throw new Error(
       (typeof body === 'object' &&
@@ -71,40 +78,30 @@ async function api<Result = unknown>(
   return response.json();
 }
 
-function viewerQuery(viewer: string) {
-  return viewer ? `?viewer=${encodeURIComponent(viewer)}` : '';
-}
-
-function fetchDetail(id: string, viewer: string, signal?: AbortSignal) {
+function fetchDetail(id: string, signal?: AbortSignal) {
   return api<DeclarationDetail>(
-    `declarations/${encodeURIComponent(id)}${viewerQuery(viewer)}`,
+    `declarations/${encodeURIComponent(id)}`,
     undefined,
     signal,
   );
 }
 
-async function fetchBoard(
-  viewer: string,
-  signal?: AbortSignal,
-): Promise<Board> {
-  const [data, stats, feed] = await Promise.all([
-    api<DeclarationList>(
-      `declarations${viewerQuery(viewer)}`,
-      undefined,
-      signal,
-    ),
+async function fetchBoard(signal?: AbortSignal): Promise<Board> {
+  const [data, stats, feed, { user }] = await Promise.all([
+    api<DeclarationList>('declarations', undefined, signal),
     api<Stats>('stats', undefined, signal),
     api<{ activity: ActivityEntry[] }>('activity', undefined, signal),
+    api<{ user: SessionUser | null }>('auth/me', undefined, signal),
   ]);
-  return { ...data, viewer, stats, entries: feed.activity };
+  return { ...data, user, stats, entries: feed.activity };
 }
 
 export default function Page() {
   const [board, setBoard] = useState<Board | null>(null);
+  const [sessionVersion, setSessionVersion] = useState(0);
   const [failed, setFailed] = useState(false);
   const [mutating, setMutating] = useState(false);
   const locked = useRef(false);
-  const deepLinkHandled = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [detail, setDetail] = useState<DeclarationDetail | null>(null);
@@ -116,8 +113,8 @@ export default function Page() {
     undefined,
   );
   const [view, setView] = useState<keyof typeof views>('all');
-  const [author, setAuthor] = useState('');
-  const busy = mutating || (!failed && board?.viewer !== author);
+  const [choices, setChoices] = useState<MockUser[] | null>(null);
+  const busy = mutating || (!failed && !board);
   const [filter, setFilter] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [order, setOrder] = useState<keyof typeof orders>('streak');
@@ -135,9 +132,6 @@ export default function Page() {
   const applyBoard = useCallback((data: Board) => {
     setBoard(data);
     setFailed(false);
-    setAuthor((previous) =>
-      data.authors.includes(previous) ? previous : (data.authors[0] ?? ''),
-    );
     setTagFilter((previous) =>
       previous &&
       data.declarations.some(
@@ -151,17 +145,13 @@ export default function Page() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchBoard(author, controller.signal)
+    fetchBoard(controller.signal)
       .then(async (data) => {
         if (controller.signal.aborted) return;
-        if (!author && data.authors.length) {
-          setAuthor(data.authors[0]);
-          return;
-        }
         const id = new URLSearchParams(window.location.search).get('d');
-        if (!deepLinkHandled.current && id) {
+        if (id) {
           try {
-            const record = await fetchDetail(id, author, controller.signal);
+            const record = await fetchDetail(id, controller.signal);
             if (!controller.signal.aborted) setDetail(record);
           } catch (error) {
             if (!controller.signal.aborted)
@@ -173,7 +163,6 @@ export default function Page() {
           }
         }
         if (!controller.signal.aborted) {
-          deepLinkHandled.current = true;
           applyBoard(data);
         }
       })
@@ -188,12 +177,12 @@ export default function Page() {
     return () => {
       controller.abort();
     };
-  }, [author, applyBoard, notify]);
+  }, [applyBoard, notify, sessionVersion]);
 
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   async function load() {
-    applyBoard(await fetchBoard(author));
+    applyBoard(await fetchBoard());
   }
 
   async function mutate(operation: () => Promise<void>) {
@@ -204,6 +193,7 @@ export default function Page() {
       await operation();
       return true;
     } catch (error) {
+      if (error instanceof SessionExpired) refreshIdentity();
       notify(error instanceof Error ? error.message : '通信に失敗しました。');
       return false;
     } finally {
@@ -213,6 +203,10 @@ export default function Page() {
   }
 
   const act: Act = (id, ...[action, data, message]) => {
+    if (!board?.user) {
+      notify('ログインしてください。');
+      return Promise.resolve(false);
+    }
     return mutate(async () => {
       await api(`declarations/${id}/${action}`, data);
       await load();
@@ -221,11 +215,11 @@ export default function Page() {
         dialog.current?.open &&
         action === 'visibility' &&
         data.visibility === 'private' &&
-        detail?.author !== author
+        detail?.userId !== board.user?.id
       ) {
         dialog.current.close();
       } else if (dialog.current?.open) {
-        const updated = await fetchDetail(id, author);
+        const updated = await fetchDetail(id);
         if (dialog.current?.open) setDetail(updated);
       }
       if (message) notify(message);
@@ -234,7 +228,7 @@ export default function Page() {
 
   function open(id: string, button: HTMLButtonElement | null) {
     mutate(async () => {
-      const record = await fetchDetail(id, author);
+      const record = await fetchDetail(id);
       trigger.current = button;
       setNotice((previous) => (previous?.detail ? null : previous));
       setDetail(record);
@@ -272,25 +266,24 @@ export default function Page() {
   function reset() {
     if (
       !window.confirm(
-        '追加した宣言・チェックイン・応援を消去し、デモを初期状態に戻しますか？',
+        '追加した宣言・記録・アカウントを消去し、全員をログアウトしてデモを初期状態に戻しますか？',
       )
     )
       return;
     mutate(async () => {
       await api('demo/reset', {});
       clearFilters('streak');
-      await load();
+      refreshIdentity();
       notify('デモを初期状態に戻しました。');
     });
   }
 
   const records = board?.declarations ?? [];
   const tags = board?.availableTags ?? [];
-  const authors = board?.authors ?? [];
   const publicRecords = records.filter(
     (record) => record.visibility === 'public',
   );
-  const mine = records.filter((record) => record.author === author);
+  const mine = records.filter((record) => record.userId === board?.user?.id);
   const usedTags = new Set(publicRecords.flatMap((record) => record.tags));
   let visible, empty;
   if (view === 'gallery') {
@@ -303,7 +296,7 @@ export default function Page() {
     empty = 'まだゴールを達成した宣言はありません。';
   } else if (view === 'mine') {
     visible = mine;
-    empty = 'この宣言者の宣言はまだありません。';
+    empty = board?.user ? '自分の宣言はまだありません。' : '';
   } else {
     const query = keyword.trim().toLowerCase();
     visible = publicRecords.filter(
@@ -333,13 +326,55 @@ export default function Page() {
   const stampOf = (id?: string) =>
     stamped && id && stamped.id === id ? stamped.at : null;
 
+  function openLogin() {
+    void mutate(async () =>
+      setChoices(await api<MockUser[]>('auth/mock-users')),
+    );
+  }
+
+  function refreshIdentity() {
+    dialog.current?.close();
+    setBoard(null);
+    setChoices(null);
+    setDetail(null);
+    setFailed(false);
+    setSessionVersion((previous) => previous + 1);
+  }
+
   return (
     <>
-      <Header today={board?.now} advance={advance} reset={reset} />
+      <Header
+        today={board?.now}
+        advance={advance}
+        reset={reset}
+        name={board?.user?.name}
+        login={openLogin}
+        logout={() =>
+          mutate(async () => {
+            await api('auth/logout', {});
+            refreshIdentity();
+          })
+        }
+      />
+      {choices && (
+        <LoginDialog
+          users={choices}
+          close={() => setChoices(null)}
+          login={async (selection) => {
+            await api('auth/mock-login', selection);
+            refreshIdentity();
+          }}
+        />
+      )}
       <main className="wrap">
         <div className="hero">
           <Intro />
-          <Compose availableTags={tags} create={create} />
+          <Compose
+            name={board?.user?.name}
+            login={openLogin}
+            availableTags={tags}
+            create={create}
+          />
         </div>
         <div className="layout">
           <section className="board-area" aria-labelledby="board-title">
@@ -366,13 +401,7 @@ export default function Page() {
               ))}
             </div>
             <MyBoard
-              busy={busy}
-              authors={authors}
-              author={author}
-              selectAuthor={(name) => {
-                setFailed(false);
-                setAuthor(name);
-              }}
+              loggedIn={Boolean(board?.user)}
               mine={mine}
               hidden={view !== 'mine'}
             />
@@ -452,20 +481,18 @@ export default function Page() {
               </div>
             </div>
             <div id="board" aria-busy={busy}>
-              {visible.length ? (
-                visible.map((record) => (
-                  <Card
-                    key={record.id}
-                    record={record}
-                    gallery={view === 'gallery'}
-                    open={open}
-                    act={act}
-                    stamped={stampOf(record.id)}
-                  />
-                ))
-              ) : (
-                <p className="empty">{empty}</p>
-              )}
+              {visible.length
+                ? visible.map((record) => (
+                    <Card
+                      key={record.id}
+                      record={record}
+                      gallery={view === 'gallery'}
+                      open={open}
+                      act={act}
+                      stamped={stampOf(record.id)}
+                    />
+                  ))
+                : empty && <p className="empty">{empty}</p>}
             </div>
           </section>
           <aside className="side">

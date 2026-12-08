@@ -6,16 +6,59 @@ import {
   pgTable,
   serial,
   text,
+  unique,
 } from 'drizzle-orm/pg-core';
 import type {
   ActivityEvent,
   Cadence,
   GoalType,
+  Provider,
   Tag,
   Visibility,
 } from '../types';
 
+const timestamps = () => ({
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull(),
+});
+export const users = pgTable('user', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text().notNull().unique(),
+  emailVerified: boolean('email_verified').notNull().default(false),
+  image: text(),
+  ...timestamps(),
+});
+const userRef = () =>
+  text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+export const sessions = pgTable('session', {
+  id: text().primaryKey(),
+  userId: userRef(),
+  token: text().notNull().unique(),
+  expiresAt: text('expires_at').notNull(),
+  ipAddress: text('ip_address'),
+  userAgent: text('user_agent'),
+  ...timestamps(),
+});
+export const accounts = pgTable(
+  'account',
+  {
+    id: text().primaryKey(),
+    userId: userRef(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').$type<Provider>().notNull(),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    password: text(),
+    ...timestamps(),
+  },
+  (table) => [unique().on(table.providerId, table.accountId)],
+);
+
 export const declarations = pgTable('declarations', {
+  userId: text('user_id').references(() => users.id),
   id: text().primaryKey(),
   position: serial().notNull(),
   visibility: text().$type<Visibility>().notNull().default('public'),
@@ -74,7 +117,21 @@ export const meta = pgTable('meta', {
 });
 
 export const createTables = `
+  CREATE TABLE IF NOT EXISTS "user" (
+    id text PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, email_verified boolean NOT NULL DEFAULT false,
+    image text, created_at text NOT NULL, updated_at text NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS session (
+    id text PRIMARY KEY, user_id text NOT NULL REFERENCES "user" ON DELETE CASCADE, token text NOT NULL UNIQUE,
+    expires_at text NOT NULL, created_at text NOT NULL, updated_at text NOT NULL, ip_address text, user_agent text
+  );
+  CREATE TABLE IF NOT EXISTS account (
+    id text PRIMARY KEY, user_id text NOT NULL REFERENCES "user" ON DELETE CASCADE, account_id text NOT NULL,
+    provider_id text NOT NULL CHECK (provider_id IN ('line', 'google')), access_token text, refresh_token text, password text,
+    created_at text NOT NULL, updated_at text NOT NULL, UNIQUE(provider_id, account_id)
+  );
   CREATE TABLE IF NOT EXISTS declarations (
+    user_id text REFERENCES "user",
     id text PRIMARY KEY, position serial NOT NULL, author text NOT NULL, text text NOT NULL,
     visibility text NOT NULL DEFAULT 'public',
     cadence text NOT NULL, target integer NOT NULL, created_at text NOT NULL, cheers integer NOT NULL,
