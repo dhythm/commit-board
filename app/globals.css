@@ -145,7 +145,7 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .layout { display: grid; gap: 40px; align-items: start; }
 .board-heading { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; }
 .board-heading h2 { font-size: clamp(24px, 2.4vw, 30px); }
-.near-goal { margin-bottom: 40px; }
+.board-highlight { margin-bottom: 40px; }
 #count, .board-count { font-size: 13px; color: var(--nezumi); }
 .filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .board-views { gap: 22px; border-bottom: 1px solid var(--rule); margin-bottom: 18px; }
@@ -167,7 +167,7 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .tag-row button:hover { color: var(--sumi); background: var(--paper); }
 .tag-row [aria-pressed=true], .tag-row [aria-pressed=true]:hover { background: var(--paper); color: var(--sumi); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--sumi); }
 
-#board, .watch-cards, .near-goal-cards { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+#board, .watch-cards, .highlight-cards { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
 .watch-section { display: grid; gap: 14px; margin-top: 32px; }
 .empty { grid-column: 1 / -1; padding: 56px 16px; border: 1.5px dashed var(--rule); border-radius: 6px; text-align: center; font: 500 18px/1.7 var(--mincho); color: var(--nezumi); }
 

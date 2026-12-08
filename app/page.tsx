@@ -7,6 +7,7 @@ import { BoardList } from './board-list';
 import { Card } from './declaration';
 import { modes } from './board-format';
 import { Intro, Compose } from './board-sections';
+import { periodStart } from '../lib/domain';
 import type { Cadence, Tag, CreateDeclarationInput } from '../lib/types';
 const orders = {
   streak: 'ストリーク順',
@@ -76,7 +77,29 @@ export default function Page() {
         second.progressRatio - first.progressRatio ||
         first.remaining - second.remaining,
     )
-    .slice(0, 6);
+    .slice(0, 6)
+    .map(({ record }) => record);
+  const nearGoalIds = new Set(nearGoal.map((record) => record.id));
+  const weekStart = board
+    ? periodStart(board.now, 'weekly').toISOString().slice(0, 10)
+    : null;
+  const thisWeek = publicRecords
+    .filter(
+      (record) =>
+        weekStart !== null &&
+        record.createdAt >= weekStart &&
+        !nearGoalIds.has(record.id),
+    )
+    .sort(
+      (first, second) =>
+        second.createdAt.localeCompare(first.createdAt) ||
+        first.id.localeCompare(second.id),
+    )
+    .slice(0, 4);
+  const highlights = [
+    { id: 'near-goal-title', title: 'あと少しで達成', records: nearGoal },
+    { id: 'this-week-title', title: '今週の宣言', records: thisWeek },
+  ];
   const usedTags = new Set(publicRecords.flatMap((record) => record.tags));
   if (board && tagFilter && !usedTags.has(tagFilter)) setTagFilter('');
   const query = keyword.trim().toLowerCase();
@@ -110,25 +133,27 @@ export default function Page() {
           create={submit}
         />
       </div>
-      {nearGoal.length > 0 && (
-        <section className="near-goal" aria-labelledby="near-goal-title">
-          <div className="board-heading">
-            <h2 id="near-goal-title">あと少しで達成</h2>
-            <span className="board-count">{nearGoal.length}件の宣言</span>
-          </div>
-          <div className="near-goal-cards">
-            {nearGoal.map(({ record }) => (
-              <Card
-                key={record.id}
-                record={record}
-                gallery={false}
-                detailLinkId={`featured-detail-${record.id}`}
-                act={act}
-                stamped={stampOf(record.id)}
-              />
-            ))}
-          </div>
-        </section>
+      {highlights.map(({ id, title, records }) =>
+        records.length > 0 ? (
+          <section key={id} className="board-highlight" aria-labelledby={id}>
+            <div className="board-heading">
+              <h2 id={id}>{title}</h2>
+              <span className="board-count">{records.length}件の宣言</span>
+            </div>
+            <div className="highlight-cards">
+              {records.map((record) => (
+                <Card
+                  key={record.id}
+                  record={record}
+                  gallery={false}
+                  detailLinkId={`featured-detail-${record.id}`}
+                  act={act}
+                  stamped={stampOf(record.id)}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null,
       )}
       <BoardList title="みんなの宣言" visible={visible} empty={empty}>
         <div className="toolbar">
