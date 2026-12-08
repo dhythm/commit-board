@@ -4,6 +4,7 @@ import type {
   Badge,
   Cadence,
   DeclarationDetail,
+  DeclarationQuestion,
   DeclarationRecord,
   DeclarationSummary,
   HistoryCell,
@@ -57,7 +58,7 @@ export function describe(
   now: string,
   includeFullHistory = false,
 ): DeclarationSummary | DescribedDetail {
-  const { pledges, reports, goal, ...summary } = record;
+  const { pledges, reports, questions, goal, ...summary } = record;
   const { cadence, target } = summary;
   const start = periodStart(record.createdAt, cadence);
   const counts = new Map<string, number>();
@@ -151,6 +152,16 @@ export function describe(
     ...(includeFullHistory && {
       fullHistory,
       reports,
+      questions: questions.map(
+        ({ id, asker, body, at, answer, answeredAt }): DeclarationQuestion => ({
+          id,
+          asker,
+          body,
+          at,
+          answer,
+          answeredAt,
+        }),
+      ),
       pledges: pledges.map((pledge) => ({ ...pledge })).reverse(),
     }),
   };

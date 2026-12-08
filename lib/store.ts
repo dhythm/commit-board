@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, ne, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
 import {
   readActivity,
   readRecords,
+  readUnanswered,
   insertRecord,
   seedDatabase,
 } from './db/records';
@@ -15,6 +16,7 @@ import {
   declarations,
   meta,
   pledges,
+  questions,
   reports,
   reportComments,
   users,
@@ -373,6 +375,7 @@ export async function createDeclaration(
       goal: { type: goalType, value: goalValue },
       pledges: [],
       reports: [],
+      questions: [],
     };
     await insertRecord(db, record);
     await db
@@ -386,6 +389,59 @@ function postBody(input: Raw<{ body: string }>, limit: number) {
   if (!body || Array.from(body).length > limit)
     throw new InvalidInput(`本文は1〜${limit}文字で入力してください。`);
   return body;
+}
+
+export async function listUnanswered(userId: string) {
+  return transaction((db) => readUnanswered(db, userId));
+}
+
+export async function askQuestion(
+  id: string,
+  user: Pick<SessionUser, 'id' | 'name'>,
+  input: Raw<{ body: string }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    if (!canView(record, user.id)) return null;
+    if (record.userId === user.id)
+      throw new InvalidInput('自分の宣言には質問できません');
+    const [question] = await db
+      .insert(questions)
+      .values({
+        declarationId: id,
+        askerUserId: user.id,
+        asker: user.name,
+        body: postBody(input, 300),
+        at,
+      })
+      .returning();
+    record.questions.push(question);
+    return describe(record, now, true);
+  });
+}
+
+export async function answerQuestion(
+  id: string,
+  questionId: number,
+  user: Pick<SessionUser, 'id'>,
+  input: Raw<{ body: string }>,
+) {
+  return withRecord(id, async (db, record, now, at) => {
+    if (!canView(record, user.id)) return null;
+    const question = record.questions.find((entry) => entry.id === questionId);
+    if (!question) return null;
+    if (record.userId !== user.id)
+      throw new InvalidInput('回答は宣言者本人のみ投稿できます');
+    const answer = postBody(input, 1000);
+    const updated = await db
+      .update(questions)
+      .set({ answer, answeredAt: at })
+      .where(and(eq(questions.id, questionId), isNull(questions.answer)))
+      .returning({ id: questions.id });
+    if (!updated.length) throw new InvalidInput('回答済みの質問です');
+    question.answer = answer;
+    question.answeredAt = at;
+    return describe(record, now, true);
+  });
 }
 
 export async function addReport(

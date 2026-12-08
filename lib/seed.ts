@@ -235,6 +235,7 @@ export function generateSeed(
         witnessCheers,
         goal: { type, value },
         pledges,
+        questions: [],
         reports:
           index < 2
             ? [

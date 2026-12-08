@@ -11,6 +11,8 @@ import {
   addReportComment,
   addWitnessCheer,
   advanceClock,
+  answerQuestion,
+  askQuestion,
   createDeclaration,
   getActivity,
   getClock,
@@ -20,6 +22,7 @@ import {
   getWatchFeed,
   InvalidInput,
   listDeclarations,
+  listUnanswered,
   listWatched,
   resetAll,
   setVisibility,
@@ -105,6 +108,75 @@ describe('宣言ウォッチ', () => {
       watching: false,
       watcherCount: 1,
     });
+  });
+});
+
+describe('宣言者への質問', () => {
+  const reader = { id: 'seed-user-2', name: 'サクラ' };
+
+  it('他人の限定公開宣言には質問でき、自分の宣言と非公開宣言には質問できない', async () => {
+    const { id } = await create({ visibility: 'limited' });
+    await expect(askQuestion(id, owner, { body: '質問' })).rejects.toThrow(
+      InvalidInput,
+    );
+    for (const body of [' ', '字'.repeat(301)])
+      await expect(askQuestion(id, reader, { body })).rejects.toThrow(
+        InvalidInput,
+      );
+    const body = '🌱'.repeat(300);
+    const result = await askQuestion(id, reader, { body: ` ${body} ` });
+    expect(result?.questions).toMatchObject([
+      { asker: reader.name, body, answer: null, answeredAt: null },
+    ]);
+    expect(result?.questions[0]).not.toHaveProperty('askerUserId');
+    expect(
+      (await listDeclarations(owner.id)).declarations.find(
+        (record) => record.id === id,
+      ),
+    ).not.toHaveProperty('questions');
+    await setVisibility(id, { visibility: 'private' });
+    expect(await askQuestion(id, reader, { body: '質問' })).toBeNull();
+  });
+
+  it('未回答は宣言者別に新しい順、詳細は古い順で、回答は本人が一度だけ投稿できる', async () => {
+    const { id, text } = await create();
+    const other = await create({}, reader);
+    const first = (await askQuestion(id, reader, { body: '最初' }))!
+      .questions[0];
+    const second = (await askQuestion(id, reader, { body: '次' }))!
+      .questions[1];
+    await askQuestion(other.id, owner, { body: '別の宣言' });
+    expect(await listUnanswered(owner.id)).toEqual(
+      [second, first].map((question) => ({
+        ...question,
+        declarationId: id,
+        declarationText: text,
+      })),
+    );
+    expect(
+      await answerQuestion(other.id, first.id, reader, { body: '回答' }),
+    ).toBeNull();
+    await expect(
+      answerQuestion(id, first.id, reader, { body: '回答' }),
+    ).rejects.toThrow(InvalidInput);
+    for (const body of [' ', '字'.repeat(1001)])
+      await expect(
+        answerQuestion(id, first.id, owner, { body }),
+      ).rejects.toThrow(InvalidInput);
+    const answer = '🌱'.repeat(1000);
+    await advanceClock(1);
+    await answerQuestion(id, first.id, owner, { body: ` ${answer} ` });
+    await expect(
+      answerQuestion(id, first.id, owner, { body: '変更' }),
+    ).rejects.toThrow(InvalidInput);
+    expect(await getDeclaration(id)).toMatchObject({
+      questions: [
+        { ...first, answer, answeredAt: '2021-01-02T12:34:56.000Z' },
+        second,
+      ],
+      reports: [],
+    });
+    expect(await listUnanswered(owner.id)).toMatchObject([{ id: second.id }]);
   });
 });
 
@@ -319,7 +391,7 @@ describe('宣言の公開範囲', () => {
     await (
       await getDb()
     ).$client.exec(
-      'ALTER TABLE declarations DROP COLUMN user_id; DROP TABLE watches, session, account, "user"',
+      'ALTER TABLE declarations DROP COLUMN user_id; DROP TABLE questions, watches, session, account, "user"',
     );
     await closeDb();
     expect(await listMockUsers()).toHaveLength(10);

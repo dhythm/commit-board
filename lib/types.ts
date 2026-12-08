@@ -56,6 +56,18 @@ export interface ProgressReport {
   at: string;
   comments: ReportComment[];
 }
+export interface DeclarationQuestion {
+  id: number;
+  asker: string;
+  body: string;
+  at: string;
+  answer: string | null;
+  answeredAt: string | null;
+}
+export interface UnansweredQuestion extends DeclarationQuestion {
+  declarationId: string;
+  declarationText: string;
+}
 export interface DeclarationRecord {
   userId: string | null;
   visibility: Visibility;
@@ -73,6 +85,7 @@ export interface DeclarationRecord {
   goal: Goal;
   pledges: Pledge[];
   reports: ProgressReport[];
+  questions: (DeclarationQuestion & { askerUserId: string })[];
 }
 export interface HistoryCell {
   key: string;
@@ -87,7 +100,7 @@ export interface Badge {
 }
 export interface DeclarationSummary extends Omit<
   DeclarationRecord,
-  'pledges' | 'reports'
+  'pledges' | 'reports' | 'questions'
 > {
   goalProgress: number;
   goalAchieved: boolean;
@@ -110,6 +123,7 @@ export interface DeclarationDetail extends DeclarationSummary {
   watching: boolean;
   watcherCount: number;
   fullHistory: HistoryCell[];
+  questions: DeclarationQuestion[];
   pledges: Pledge[];
   reports: ProgressReport[];
 }

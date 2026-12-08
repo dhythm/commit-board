@@ -11,15 +11,16 @@ import type {
   Visibility,
   WitnessInput,
 } from '../lib/types';
+type PostAction =
+  | 'report'
+  | `reports/${number}/comments`
+  | 'question'
+  | `questions/${number}/answer`;
 export type Act = (
   id: string,
   ...args:
     | [action: 'pledge', data: PledgeInput, message?: string]
-    | [
-        action: 'report' | `reports/${number}/comments`,
-        data: { body: string },
-        message?: string,
-      ]
+    | [action: PostAction, data: { body: string }, message?: string]
     | [action: 'visibility', data: { visibility: Visibility }, message?: string]
     | [action: 'witness', data: WitnessInput, message?: string]
     | [
@@ -361,24 +362,26 @@ export function Card({
   );
 }
 
-function ReportForm({
+function PostForm({
   id,
-  reportId,
+  action,
+  label,
+  limit,
   act,
 }: {
   id: string;
-  reportId?: number;
+  action: PostAction;
+  label: string;
+  limit: number;
   act: Act;
 }) {
-  const isReport = reportId === undefined;
-  const label = isReport ? '中間報告' : '応援コメント';
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     if (
       await act(
         id,
-        isReport ? 'report' : `reports/${reportId}/comments`,
+        action,
         { body: String(new FormData(form).get('body')) },
         `${label}を投稿しました。`,
       )
@@ -388,11 +391,11 @@ function ReportForm({
   return (
     <form className="report-form" onSubmit={submit}>
       <label className="field">
-        {label}の本文（{isReport ? 500 : 200}文字まで）
-        {isReport ? (
-          <textarea name="body" rows={3} required />
-        ) : (
+        {label}の本文（{limit}文字まで）
+        {action.startsWith('reports/') ? (
           <input name="body" required />
+        ) : (
+          <textarea name="body" rows={3} required />
         )}
       </label>
       <button className="primary">{label}を投稿</button>
@@ -502,7 +505,15 @@ export function DetailView({
       </section>
       <section className="reports" aria-labelledby="reports-title">
         <h3 id="reports-title">中間報告</h3>
-        {userId && userId === record.userId && <ReportForm id={id} act={act} />}
+        {userId && userId === record.userId && (
+          <PostForm
+            id={id}
+            act={act}
+            action="report"
+            label="中間報告"
+            limit={500}
+          />
+        )}
         {!record.reports.length && <p>まだ中間報告はありません。</p>}
         {record.reports.map((report) => (
           <article key={report.id} className="report-card">
@@ -520,9 +531,59 @@ export function DetailView({
                 ))}
               </ul>
             )}
-            {userId && <ReportForm id={id} reportId={report.id} act={act} />}
+            {userId && (
+              <PostForm
+                id={id}
+                action={`reports/${report.id}/comments`}
+                act={act}
+                label="応援コメント"
+                limit={200}
+              />
+            )}
           </article>
         ))}
+      </section>
+      <section className="reports" aria-labelledby="questions-title">
+        <h3 id="questions-title">質問と回答</h3>
+        {!record.questions.length && <p>まだ質問はありません。</p>}
+        {record.questions.map((question) => (
+          <article key={question.id} className="report-card">
+            <div>
+              <strong>{question.asker}さんの質問</strong>{' '}
+              <PostTime at={question.at} />
+            </div>
+            <p>{question.body}</p>
+            {question.answer !== null ? (
+              <>
+                <h4>宣言者の回答</h4>
+                {question.answeredAt && <PostTime at={question.answeredAt} />}
+                <p>{question.answer}</p>
+              </>
+            ) : (
+              <>
+                <h4>未回答</h4>
+                {userId && userId === record.userId && (
+                  <PostForm
+                    id={id}
+                    act={act}
+                    action={`questions/${question.id}/answer`}
+                    label="回答"
+                    limit={1000}
+                  />
+                )}
+              </>
+            )}
+          </article>
+        ))}
+        {userId && userId !== record.userId && (
+          <PostForm
+            id={id}
+            act={act}
+            action="question"
+            label="質問"
+            limit={300}
+          />
+        )}
       </section>
       <Goal record={record} detail act={act} />
       <section className="witness-panel visibility-panel">

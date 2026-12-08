@@ -18,6 +18,8 @@ export function POST(
         return store.toggleWatch(id, user);
       case 'report':
         return store.addReport(id, user, await readBody(request));
+      case 'question':
+        return store.askQuestion(id, user, await readBody(request));
       case 'visibility':
         return store.setVisibility(id, await readBody(request));
       case 'checkin':

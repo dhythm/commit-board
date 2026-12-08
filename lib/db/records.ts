@@ -1,4 +1,12 @@
-import { desc, eq, getTableColumns, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  getTableColumns,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { seedData } from '../domain';
 import { seedUsers } from '../seed';
@@ -6,6 +14,7 @@ import type {
   ActivityEntry,
   DeclarationRecord,
   ProgressReport,
+  UnansweredQuestion,
 } from '../types';
 import {
   activity,
@@ -13,6 +22,7 @@ import {
   declarations,
   meta,
   pledges,
+  questions,
   reports,
   reportComments,
   users,
@@ -26,6 +36,7 @@ export async function insertRecord(
     checkins: keys,
     pledges: gifts,
     reports: updates,
+    questions: entries,
     goal,
     ...row
   } = record;
@@ -40,6 +51,18 @@ export async function insertRecord(
     await db
       .insert(pledges)
       .values(gifts.map((gift) => ({ declarationId: row.id, ...gift })));
+  if (entries.length)
+    await db.insert(questions).values(
+      entries.map(({ askerUserId, asker, body, at, answer, answeredAt }) => ({
+        declarationId: row.id,
+        askerUserId,
+        asker,
+        body,
+        at,
+        answer,
+        answeredAt,
+      })),
+    );
   for (const { body, at, comments } of updates) {
     const [report] = await db
       .insert(reports)
@@ -70,7 +93,7 @@ export async function insertSeedUsers(db: PgliteDatabase) {
 
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE declarations, watches, checkins, pledges, reports, report_comments, activity, meta, "user", session, account RESTART IDENTITY`,
+    sql`TRUNCATE declarations, watches, checkins, pledges, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
   await insertSeedUsers(db);
@@ -121,6 +144,27 @@ export async function readActivity(
   );
 }
 
+export function readUnanswered(
+  db: PgliteDatabase,
+  userId: string,
+): Promise<UnansweredQuestion[]> {
+  return db
+    .select({
+      id: questions.id,
+      asker: questions.asker,
+      body: questions.body,
+      at: questions.at,
+      answer: questions.answer,
+      answeredAt: questions.answeredAt,
+      declarationId: declarations.id,
+      declarationText: declarations.text,
+    })
+    .from(questions)
+    .innerJoin(declarations, eq(questions.declarationId, declarations.id))
+    .where(and(eq(declarations.userId, userId), isNull(questions.answer)))
+    .orderBy(desc(questions.at), desc(questions.id));
+}
+
 export async function readRecords(db: PgliteDatabase, condition: SQL) {
   const { position, ...columns } = getTableColumns(declarations);
   const rows = await db
@@ -136,9 +180,18 @@ export async function readRecords(db: PgliteDatabase, condition: SQL) {
       checkins: [],
       pledges: [],
       reports: [],
+      questions: [],
     });
   }
   if (!records.size) return [];
+  const entries = await db
+    .select(getTableColumns(questions))
+    .from(questions)
+    .innerJoin(declarations, eq(questions.declarationId, declarations.id))
+    .where(condition)
+    .orderBy(questions.at, questions.id);
+  for (const { declarationId, ...question } of entries)
+    records.get(declarationId)!.questions.push(question);
   const keys = await db
     .select(getTableColumns(checkins))
     .from(checkins)

@@ -1,11 +1,64 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { ActivityEntry, DeclarationSummary } from '../../lib/types';
+import Link from 'next/link';
+import type {
+  ActivityEntry,
+  DeclarationSummary,
+  UnansweredQuestion,
+} from '../../lib/types';
 import { useBoard } from '../board-context';
 import { BoardList } from '../board-list';
 import { Activity, MyBoard } from '../board-sections';
 import { Card } from '../declaration';
+
+function UnansweredQuestions() {
+  const { board } = useBoard();
+  const [questions, setQuestions] = useState<UnansweredQuestion[] | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const result = await fetch('/api/questions/unanswered', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!result.ok) throw new Error();
+      const data: UnansweredQuestion[] = await result.json();
+      if (!controller.signal.aborted) setQuestions(data);
+    }
+    void load().catch(() => {
+      if (!controller.signal.aborted) setQuestions(null);
+    });
+    return () => controller.abort();
+  }, [board]);
+
+  if (questions === null)
+    return <p role="status">未回答の質問を読み込めませんでした。</p>;
+  if (!questions?.length) return null;
+  return (
+    <section className="watch-section" aria-labelledby="unanswered-title">
+      <h2 id="unanswered-title">未回答の質問（{questions.length}件）</h2>
+      <ul>
+        {questions.map((question) => {
+          const characters = Array.from(question.body);
+          return (
+            <li key={question.id}>
+              <Link
+                href={`/declarations/${encodeURIComponent(question.declarationId)}`}
+              >
+                {question.declarationText}
+              </Link>
+              <p>
+                {question.asker}さん：{characters.slice(0, 80).join('')}
+                {characters.length > 80 && '…'}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
 function WatchedDeclarations() {
   const { board, act, stampOf } = useBoard();
@@ -90,7 +143,14 @@ export default function MyBoardPage() {
         title="マイボード"
         visible={mine}
         afterList={
-          board && <WatchedDeclarations key={board.user?.id ?? 'guest'} />
+          board && (
+            <>
+              {board.user && (
+                <UnansweredQuestions key={`questions-${board.user.id}`} />
+              )}
+              <WatchedDeclarations key={board.user?.id ?? 'guest'} />
+            </>
+          )
         }
         empty={board?.user ? '自分の宣言はまだありません。' : ''}
       >

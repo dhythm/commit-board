@@ -7,6 +7,8 @@ import { GET as list, POST as create } from '../app/api/declarations/route';
 import { GET as detail } from '../app/api/declarations/[id]/route';
 import { POST as act } from '../app/api/declarations/[id]/[action]/route';
 import { POST as comment } from '../app/api/declarations/[id]/reports/[reportId]/comments/route';
+import { POST as answer } from '../app/api/declarations/[id]/questions/[questionId]/answer/route';
+import { GET as unanswered } from '../app/api/questions/unanswered/route';
 import { sessionCookie } from './auth';
 
 function request(path: string, body?: unknown, cookie = '') {
@@ -35,6 +37,7 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
     'witness-cheer',
     'visibility',
     'report',
+    'question',
   ]) {
     expect(
       (
@@ -74,6 +77,35 @@ it('Cookie のみで閲覧者と作成者を決定し、未ログインの書き
     request('auth/mock-login', { provider: 'line', userId: 'seed-user-2' }),
   );
   const readerCookie = `${sessionCookie}=${reader.cookies.get(sessionCookie)!.value}`;
+  const questionContext = {
+    params: Promise.resolve({ id: record.id, questionId: '1' }),
+  };
+  const answerPath = `declarations/${record.id}/questions/1/answer`;
+  expect((await unanswered(request('questions/unanswered'))).status).toBe(401);
+  expect(
+    (await answer(request(answerPath, { body: '回答' }), questionContext))
+      .status,
+  ).toBe(401);
+  expect(
+    (
+      await answer(
+        request(answerPath, { body: '回答' }, readerCookie),
+        questionContext,
+      )
+    ).status,
+  ).toBe(404);
+  expect(
+    (
+      await act(
+        request(
+          `declarations/${record.id}/question`,
+          { body: '質問' },
+          readerCookie,
+        ),
+        { params: Promise.resolve({ id: record.id, action: 'question' }) },
+      )
+    ).status,
+  ).toBe(404);
   expect(
     (
       await comment(

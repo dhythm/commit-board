@@ -126,6 +126,19 @@ export const reportComments = pgTable('report_comments', {
   at: text().notNull(),
 });
 
+export const questions = pgTable('questions', {
+  id: serial().primaryKey(),
+  declarationId: declarationId(),
+  askerUserId: text('asker_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  asker: text().notNull(),
+  body: text().notNull(),
+  answer: text(),
+  answeredAt: text('answered_at'),
+  at: text().notNull(),
+});
+
 export const activity = pgTable('activity', {
   seq: serial().primaryKey(),
   at: text().notNull(),
@@ -186,6 +199,11 @@ export const createTables = `
   CREATE TABLE IF NOT EXISTS report_comments (
     id serial PRIMARY KEY, report_id integer NOT NULL REFERENCES reports ON DELETE CASCADE,
     author text NOT NULL, body text NOT NULL, at text NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS questions (
+    id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
+    asker_user_id text NOT NULL REFERENCES "user" ON DELETE CASCADE, asker text NOT NULL, body text NOT NULL,
+    answer text, answered_at text, at text NOT NULL
   );
   CREATE TABLE IF NOT EXISTS activity (
     seq serial PRIMARY KEY, at text NOT NULL, type text NOT NULL, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
