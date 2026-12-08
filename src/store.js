@@ -149,6 +149,14 @@ export function getStats() {
   return stats;
 }
 
+function witnessName(value) {
+  if (value == null) return null;
+  if (typeof value !== 'string' || Array.from(value.trim()).length > 50) {
+    throw new InvalidInput('証人の名前は1〜50文字で入力してください。');
+  }
+  return value.trim() || null;
+}
+
 export function createDeclaration(input) {
   const { author, text, cadence } = input ?? {};
   if (typeof author !== 'string' || !author.trim() || typeof text !== 'string' || !text.trim() || !limits.has(cadence)) {
@@ -163,7 +171,7 @@ export function createDeclaration(input) {
   if (!Number.isInteger(goalValue) || goalValue < 1 || goalValue > max) throw new InvalidInput(`目標値は1〜${max}の整数で指定してください。`);
   const now = getClock();
   const record = { id: randomUUID(), author: author.trim(), text: text.trim(), cadence, target, createdAt: now, checkins: [], cheers: 0,
-    goal: { type: goalType, value: goalValue }, pledges: [] };
+    witness: witnessName(input.witness), witnessCheers: 0, goal: { type: goalType, value: goalValue }, pledges: [] };
   declarations.unshift(record);
   logActivity(activityEntry(record, 'created', now));
   return describe(record, now);
@@ -187,6 +195,23 @@ export function addCheer(id) {
   if (!record) return null;
   record.cheers++;
   return describe(record, getClock());
+}
+
+export function setWitness(id, input) {
+  const record = declarations.find(item => item.id === id);
+  if (!record) return null;
+  record.witness = witnessName(input?.witness);
+  return describe(record, getClock());
+}
+
+export function addWitnessCheer(id) {
+  const record = declarations.find(item => item.id === id);
+  if (!record) return null;
+  if (!record.witness) throw new InvalidInput('証人が設定されていません');
+  const now = getClock();
+  record.witnessCheers++;
+  logActivity(activityEntry(record, 'witness', now, { witness: record.witness }));
+  return describe(record, now);
 }
 
 export function addPledge(id, input) {

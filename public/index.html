@@ -29,6 +29,7 @@
         <label><span>1周期の目標回数（<span id="target-unit">1〜3回/日</span>）</span><input type="number" name="target" min="1" max="3" step="1" value="1" required></label>
         <label>ゴールの種類<select name="goalType"><option value="streak">連続で達成</option><option value="total">累計で達成</option></select></label>
         <label><span>目標値（<span id="goal-unit">日</span>）</span><input type="number" name="goalValue" min="1" max="1000" value="30" required></label>
+        <label>証人の名前（任意）<input name="witness" placeholder="例：ハル"></label>
         <button class="primary submit"><svg><use href="#plus"/></svg>宣言する</button>
       </form>
     </section>
@@ -63,6 +64,10 @@
     <h2 id="detail-title"></h2><p class="detail-meta"><span class="name"></span> · 開始日 <time></time></p>
     <dl class="stats"><div><dt>現在の連続</dt><dd class="streak-now"></dd></div><div><dt>最長連続</dt><dd class="longest"></dd></div><div><dt>累計</dt><dd class="count"></dd></div><div><dt>達成率</dt><dd class="rate"></dd></div></dl>
     <div class="badges"></div>
+    <section class="witness-panel"><h3>証人（モック）</h3>
+      <form id="set-witness"><label>証人の名前<input name="witness" required pattern=".*\S.*" title="証人の名前を入力してください"></label><button class="primary">証人を設定</button></form>
+      <div id="witness-support" hidden><span class="witness-count" aria-live="polite"></span><button class="witness-cheer">証人として応援</button></div>
+    </section>
     <div class="goal"></div>
     <section><h3>応援プレッジ履歴</h3><p class="no-pledges">まだ応援プレッジがありません</p><ul class="pledge-history"></ul></section>
     <div class="history"><h3 class="history-title">全チェックイン履歴</h3><div class="plot"></div></div>
@@ -75,7 +80,7 @@
     <div class="badges"></div>
     <div class="goal"></div>
     <div class="history"><div class="history-title"><span>チェックイン履歴</span><small></small></div><div class="plot"></div></div>
-    <div class="card-bottom"><span class="state"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
+    <div class="card-bottom"><span class="state"></span><span class="witness-count"></span><button class="cheer"><svg aria-hidden="true"><use href="#heart"/></svg>応援 <span aria-live="polite"></span></button><button class="checkin"><svg><use href="#check"/></svg><span></span></button></div>
   </article></template>
   <template id="goal-panel">
     <label class="goal-label"><span class="goal-progress"></span><progress></progress></label>

@@ -88,6 +88,13 @@ function renderStatus(root, record) {
     chip.textContent = badge.label;
     return chip;
   }));
+  if (record.witness) {
+    const chip = document.createElement('span');
+    chip.className = 'witness-chip';
+    chip.textContent = `証人：${record.witness}`;
+    part('.badges').append(chip);
+  }
+  part('.witness-count').textContent = root === dialog || record.witnessCheers > 0 ? `証人の応援 ${record.witnessCheers}` : '';
   const progress = `${record.currentPeriodCount}/${record.target}回`;
   part('.state').textContent = `今周期：${multiple ? progress : record.currentPeriodDone ? '済' : 'まだ'}`;
   part('.state').title = `目標${record.target}回、今周期は${progress}`;
@@ -158,6 +165,9 @@ async function loadDetail(id) {
   dialog.dataset.id = id;
   dialog.dataset.cadence = record.cadence;
   renderStatus(dialog, record);
+  part('#set-witness').hidden = Boolean(record.witness);
+  part('#set-witness').reset();
+  part('#witness-support').hidden = !record.witness;
   part('h2').textContent = record.text;
   part('time').dateTime = part('time').textContent = record.createdAt;
   part('.streak-now').textContent = `${record.streak}${unit}`;
@@ -173,6 +183,23 @@ async function loadDetail(id) {
   renderPlot(part('.plot'), record.fullHistory, `全${record.fullHistory.length}${unit}`, record.target);
 }
 
+function updateWitness(action, data) {
+  const id = dialog.dataset.id;
+  mutate(async () => {
+    await api(`declarations/${id}/${action}`, data);
+    await load();
+    if (dialog.open && dialog.dataset.id === id) {
+      await loadDetail(id);
+      if (action === 'witness') dialog.querySelector('.witness-cheer').focus();
+    }
+  });
+}
+
+select('#set-witness').addEventListener('submit', event => {
+  event.preventDefault();
+  updateWitness('witness', { witness: event.currentTarget.elements.witness.value });
+});
+select('.witness-cheer').addEventListener('click', () => updateWitness('witness-cheer', {}));
 select('#detail-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
 dialog.addEventListener('close', () => document.getElementById(`detail-${dialog.dataset.id}`)?.focus());
@@ -217,7 +244,7 @@ function renderStats(stats) {
 
 function renderActivity(entries) {
   select('#activity-empty').hidden = entries.length > 0;
-  select('#activity-list').replaceChildren(...entries.map(({ type, at, author, text, completed, supporter, amount }) => {
+  select('#activity-list').replaceChildren(...entries.map(({ type, at, author, text, completed, supporter, amount, witness }) => {
     const row = document.createElement('li');
     row.dataset.type = type;
     const message = document.createElement('span');
@@ -227,6 +254,7 @@ function renderActivity(entries) {
       case 'checkin': message.textContent = `${subject}にチェックインしました${completed ? '（今周期の目標を達成）' : ''}`; break;
       case 'goal': message.textContent = `${subject}のゴールを達成しました`; break;
       case 'pledge': message.textContent = `${supporter}さんが${author}さんの『${text}』に ${yen(amount)} の応援を約束しました`; break;
+      case 'witness': message.textContent = `証人の${witness}さんが${author}さんの『${text}』に応援しました`; break;
     }
     const date = document.createElement('time');
     date.dateTime = at;
