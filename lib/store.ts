@@ -210,6 +210,24 @@ export async function getDeclaration(id: string, viewerUserId?: string) {
         )),
       );
       const witnessComments = await readWitnessComments(db, id);
+      const detail = describe(record, now, true);
+      let confirmedDate = null;
+      if (detail.confirmed) {
+        confirmedDate =
+          record.approvedAt ??
+          (record.cadence === 'daily' ? detail.goalAchievedAt : null);
+        if (!confirmedDate) {
+          const [goal] = await db
+            .select({ at: activity.at })
+            .from(activity)
+            .where(
+              and(eq(activity.declarationId, id), eq(activity.type, 'goal')),
+            )
+            .orderBy(asc(activity.at))
+            .limit(1);
+          confirmedDate = goal?.at.slice(0, 10) ?? null;
+        }
+      }
       const legs = record.relayId
         ? await readRecords(
             db,
@@ -218,7 +236,8 @@ export async function getDeclaration(id: string, viewerUserId?: string) {
           )
         : [];
       return {
-        ...describe(record, now, true),
+        ...detail,
+        confirmedDate,
         ...(await readLineage(db, record, visible)),
         relayLegs: legs.map((leg) => ({
           id: leg.id,

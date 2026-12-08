@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { modes, visibilityLabels, yen } from './board-format';
 import { pauseLimits } from '../lib/types';
@@ -763,6 +764,7 @@ export function DetailView({
 }) {
   const id = record.id;
   const shareLink = `${window.location.origin}/declarations/${encodeURIComponent(id)}`;
+  const shareImage = `/api/declarations/${encodeURIComponent(id)}/share.svg`;
   const witnessCheer = useRef<HTMLButtonElement>(null);
 
   async function cheerAsWitness(event: React.SubmitEvent<HTMLFormElement>) {
@@ -827,6 +829,21 @@ export function DetailView({
         </div>
       </dl>
       <Chips record={record} detail />
+      {record.confirmed && !record.draft && record.visibility !== 'private' && (
+        <section className="share-image" aria-labelledby="share-image-title">
+          <h3 id="share-image-title">達成をシェア</h3>
+          <Image
+            src={shareImage}
+            width={1200}
+            height={630}
+            unoptimized
+            alt={`${record.author}さんの「${record.text}」の達成シェア画像`}
+          />
+          <a href={shareImage} download={`commit-board-${id}.svg`}>
+            達成画像をダウンロード（SVG）
+          </a>
+        </section>
+      )}
       <Lineage record={record} userId={userId} />
       <RelayLineage record={record} userId={userId} />
       {userId && userId === record.userId && (

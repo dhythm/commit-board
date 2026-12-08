@@ -168,6 +168,7 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  confirmedDate: string | null;
   pauses: PauseRecord[];
   relayLegs: {
     id: string;

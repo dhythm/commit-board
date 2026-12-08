@@ -69,6 +69,7 @@ export function periodKey(date: Date, cadence: Cadence) {
 
 type DescribedDetail = Omit<
   DeclarationDetail,
+  | 'confirmedDate'
   | 'watching'
   | 'watcherCount'
   | 'witnessComments'
