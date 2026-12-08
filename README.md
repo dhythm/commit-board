@@ -4,15 +4,15 @@
 
 ## 起動
 
-Node.js 22 以降を推奨します。インストール作業、DB、外部サービスは不要です。
+Node.js 22 以降を推奨します。DB や外部サービスは不要です。
 
 ```sh
-node server.js
-# ポートを変える場合
-PORT=4000 node server.js
+npm install
+npm run build
+npm start
 ```
 
-ブラウザで `http://localhost:3001`（変更した場合は指定ポート）を開いてください。
+ブラウザで `http://localhost:3001` を開いてください。開発時はビルドと起動の代わりに `npm run dev` を使えます。どちらも既定ポートは 3001 で、`PORT=4000 npm start` のように環境変数で変更できます。
 
 ## 画面とデモ時計
 
@@ -73,16 +73,19 @@ PORT=4000 node server.js
 
 | ファイル | 役割 |
 | --- | --- |
-| `server.js` | 標準HTTPサーバー、静的配信、REST API |
-| `src/store.js` | 宣言の読み書き、論理時計、周期キー、ストリークと履歴の計算 |
-| `src/seed.js` | 論理日付に応じたサンプル生成 |
-| `public/index.html` | 日本語フォームとカードのテンプレート |
-| `public/style.css` | Yuta Light トークン、レスポンシブレイアウト |
-| `public/app.js` | API通信、一覧の描画と操作 |
+| `app/layout.jsx` | Next.js App Router の共通レイアウトと SVG シンボル |
+| `app/page.jsx` | API 通信、ビューの切り替え、フォーム・カード・詳細の操作 |
+| `app/board-sections.jsx` / `app/declaration.jsx` | フォーム・統計・フィード、宣言カードと詳細ダイアログ |
+| `app/globals.css` | Yuta Light トークン、レスポンシブレイアウト |
+| `app/api/` / `lib/api.js` | REST API の Route Handlers と共通の JSON 入出力処理 |
+| `lib/store.js` | 宣言の読み書き、論理時計、周期キー、ストリークと履歴の計算 |
+| `lib/seed.js` | 論理日付に応じたサンプル生成 |
 | `public/garden.svg` | 積み重ねと成長を表すピクセルアート |
-| `package.json` | モジュール形式と起動スクリプト |
+| `package.json` | Next.js・React の依存関係と開発・ビルド・起動スクリプト |
 
 ## モックからDBへ
+
+store の実装は `lib/store.js` の1モジュールに分離しており、DB 化はこのファイルの差し替えで行います。現行のインメモリ状態は `globalThis` 上のシングルトンで、同一 Node.js プロセス内の Route Handlers が共有します。複数プロセス間では共有されません。
 
 APIハンドラは `listDeclarations` / `getDeclaration` / `getStats` / `getActivity` / `createDeclaration` / `addCheckin` / `addCheer` / `setWitness` / `addWitnessCheer` / `addPledge` / `getClock` / `advanceClock` / `resetAll` のインターフェースに依存し、配列や周期の内部表現には触れません。DB版では入出力を保ったまま保存処理を置き換え、非同期化した関数はハンドラで `await` します。周期ごとのカウンターを使う場合は、上限判定と加算を不可分な操作にして、同時チェックインでも目標を超えないようにします。
 

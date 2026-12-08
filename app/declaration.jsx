@@ -1,0 +1,136 @@
+import { useEffect, useRef } from 'react';
+import { modes, yen } from './board-format.js';
+
+const avatars = ['blue', 'pink', 'green', 'yellow', 'purple', 'gray'];
+
+function colors(mode) {
+  return { '--accent': `var(--${mode.accent})`, '--ink': `var(--${mode.ink})` };
+}
+
+function Badge({ cadence, target }) {
+  const mode = modes[cadence];
+  return <span className="badge">{target > 1 ? `${mode.period}${target}回目標` : mode.label}</span>;
+}
+
+function Chips({ record }) {
+  return <>
+    <div className="tags">{record.tags.map(tag => <span key={tag}>#{tag}</span>)}</div>
+    <div className="badges">{record.badges.slice(0, 3).map(badge => <span key={badge.label}>{badge.label}</span>)}{record.witness && <span className="witness-chip">証人：{record.witness}</span>}</div>
+  </>;
+}
+
+function Goal({ record, detail, gallery, act }) {
+  const box = useRef(null);
+  const consecutive = record.goal.type === 'streak';
+  const type = consecutive ? '連続' : '累計';
+  const unit = consecutive ? modes[record.cadence].unit : '回';
+  const target = record.goal.value;
+  const received = record.rewardState === 'received';
+  let state = record.goalAchieved ? 'ゴール達成' : '';
+  if (detail) state = record.goalAchieved ? `達成済み（${record.goalAchievedAt}）` : `あと${target - record.goalProgress}${unit}で達成`;
+  if (gallery) state = `${type}${target}${unit}を達成 · ${record.goalAchievedAt}`;
+
+  async function pledge(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const { supporter, amount } = form.elements;
+    const message = received ? `${record.author}さんへの応援を受け取り済みとして記録しました。` : `${record.author}さんの達成時に届く応援を約束しました。`;
+    if (await act(record.id, 'pledge', { supporter: supporter.value, amount: Number(amount.value) }, message)) {
+      form.reset();
+      if (box.current) {
+        box.current.open = false;
+        box.current.querySelector('summary').focus();
+      }
+    }
+  }
+
+  return <div className="goal">
+    <label className="goal-label"><span className="goal-progress">ゴール：{type} {record.goalProgress}/{target}{unit}</span><progress max={target} value={Math.min(target, record.goalProgress)} /></label>
+    <strong className="goal-state">{state}</strong><p className="reward">{received ? '応援は受け取り済み' : '達成時に届く応援'} {yen(record.pledgeTotal)}（{record.supporterCount}人）</p>
+    <details ref={box} className="pledge-box" onClick={event => event.stopPropagation()}><summary>応援する</summary>
+      <form className="pledge-form" onSubmit={pledge}><label>応援する方の名前<input name="supporter" required maxLength="50" autoComplete="nickname" /></label>
+        <label>応援金額<select name="amount">{[100, 500, 1000].map(amount => <option key={amount} value={amount}>{yen(amount)}</option>)}</select></label>
+        <small>金額は記録のみで、支払いは発生しません。</small><button className="primary" type="submit">応援を約束する</button>
+      </form>
+    </details>
+  </div>;
+}
+
+function History({ record, detail }) {
+  const periods = detail ? record.fullHistory : record.history;
+  const label = `${detail ? '全' : '直近'}${periods.length}${modes[record.cadence].unit}`;
+  const done = periods.filter(period => period.done).length;
+  const description = record.target === 1 ? `${label}のうち${done}回実施` : `${label}のうち${done}周期達成、${periods.filter(period => period.partial).length}周期は途中`;
+  return <div className="history">
+    {detail ? <h3 className="history-title">全チェックイン履歴</h3> : <div className="history-title"><span>チェックイン履歴</span><small>{label}</small></div>}
+    <div className="plot" role="img" aria-label={description}>{periods.map(period => {
+      const state = record.target > 1 ? `${period.count}/${record.target}回` : period.done ? '済' : 'まだ';
+      return <span key={period.key} className={`cell${period.done ? ' done' : period.partial ? ' partial' : ''}${period.isCurrent ? ' current' : ''}`} title={`${period.key}：${state}${period.isCurrent ? '（今周期）' : ''}`} />;
+    })}</div>
+  </div>;
+}
+
+function Actions({ record, act, detail }) {
+  const { id, target, currentPeriodCount: count, currentPeriodDone: done } = record;
+  const progress = `${count}/${target}回`;
+  async function click(event, action, message) {
+    event.stopPropagation();
+    const button = event.currentTarget;
+    const keepFocus = action === 'cheer' && !detail && document.activeElement === button;
+    if (await act(id, action, {}, message) && keepFocus) {
+      requestAnimationFrame(() => { if (document.activeElement === document.body) button.focus(); });
+    }
+  }
+  return <div className="card-bottom">
+    <span className="state" title={`目標${target}回、今周期は${progress}`}>今周期：{target > 1 ? progress : done ? '済' : 'まだ'}</span>
+    {!detail && <span className="witness-count">{record.witnessCheers > 0 ? `証人の応援 ${record.witnessCheers}` : ''}</span>}
+    <button className="cheer" onClick={event => click(event, 'cheer')}><svg aria-hidden="true"><use href="#heart" /></svg>応援 <span aria-live="polite">{record.cheers}</span></button>
+    <button className="checkin" disabled={done} onClick={event => click(event, 'checkin', 'チェックインしました。')}><svg><use href="#check" /></svg><span>{done ? '済み' : count ? `あと${target - count}回` : modes[record.cadence].button}</span></button>
+  </div>;
+}
+
+export function Card({ record, serial, gallery, open, act }) {
+  const mode = modes[record.cadence];
+  const trigger = useRef(null);
+  const style = { ...colors(mode), '--size': mode.size, '--avatar': `var(--${avatars[record.author.codePointAt(0) % avatars.length]})` };
+  return <article className={`panel card ${record.cadence}${record.currentPeriodDone ? ' complete' : ''}`} style={style} onClick={event => { if (!event.target.closest('.checkin')) open(record.id, trigger.current); }}>
+    <div className="card-top"><Badge cadence={record.cadence} target={record.target} /><span className="serial">LOG / {String(serial).padStart(3, '0')}</span></div>
+    <h3><button ref={trigger} className="detail-trigger" id={`detail-${record.id}`} aria-haspopup="dialog">{record.text}</button></h3>
+    <div className="author"><span className="avatar" aria-hidden="true">{Array.from(record.author)[0]}</span><span className="name">{record.author}</span></div>
+    <div className="metrics"><div><strong className="streak">{record.streak}</strong><span className="unit">{mode.unit}連続</span></div><div className="total">累計 <b>{record.total}</b> 回</div></div>
+    <Chips record={record} /><Goal record={record} gallery={gallery} act={act} /><History record={record} /><Actions record={record} act={act} />
+  </article>;
+}
+
+export function Detail({ record, dialog, onClose, act, notice }) {
+  const id = record?.id;
+  const witnessCheer = useRef(null);
+  useEffect(() => {
+    if (id && !dialog.current.open) {
+      dialog.current.showModal();
+      dialog.current.scrollTop = 0;
+    }
+  }, [id, dialog]);
+  const mode = modes[record?.cadence];
+  async function setWitness(event) {
+    event.preventDefault();
+    if (await act(id, 'witness', { witness: event.currentTarget.elements.witness.value })) {
+      requestAnimationFrame(() => witnessCheer.current?.focus());
+    }
+  }
+  return <dialog ref={dialog} id="detail" className={`panel${record?.currentPeriodDone ? ' complete' : ''}`} aria-labelledby="detail-title" data-id={id} data-cadence={record?.cadence} style={mode && colors(mode)} onClose={onClose} onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
+    {record && <div className="detail-body">
+      <div className="card-top"><Badge cadence={record.cadence} target={record.target} /><button id="detail-close" autoFocus onClick={() => dialog.current.close()}>閉じる</button></div>
+      <h2 id="detail-title">{record.text}</h2><p className="detail-meta"><span className="name">{record.author}</span> · 開始日 <time dateTime={record.createdAt}>{record.createdAt}</time></p>
+      <dl className="stats"><div><dt>現在の連続</dt><dd className="streak-now">{record.streak}{mode.unit}</dd></div><div><dt>最長連続</dt><dd className="longest">{record.longestStreak}{mode.unit}</dd></div><div><dt>累計</dt><dd className="count">{record.total}回</dd></div><div><dt>達成率</dt><dd className="rate">{record.achievementRate}%</dd></div></dl>
+      <Chips record={record} />
+      <section className="witness-panel"><h3>証人（モック）</h3>
+        <form id="set-witness" hidden={Boolean(record.witness)} onSubmit={setWitness}><label>証人の名前<input name="witness" required pattern=".*\S.*" title="証人の名前を入力してください" /></label><button className="primary">証人を設定</button></form>
+        <div id="witness-support" hidden={!record.witness}><span className="witness-count" aria-live="polite">証人の応援 {record.witnessCheers}</span><button ref={witnessCheer} className="witness-cheer" onClick={() => act(id, 'witness-cheer', {})}>証人として応援</button></div>
+      </section>
+      <Goal record={record} detail act={act} />
+      <section><h3>応援プレッジ履歴</h3><p className="no-pledges" hidden={record.pledges.length > 0}>まだ応援プレッジがありません</p><ul className="pledge-history">{record.pledges.map(({ supporter, amount, at }, index) => <li key={record.pledges.length - index}>{supporter}さん · {yen(amount)} · {at}</li>)}</ul></section>
+      <History record={record} detail /><Actions record={record} act={act} detail /><p id="detail-notice" role="status">{notice}</p>
+    </div>}
+  </dialog>;
+}
