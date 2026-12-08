@@ -1,3 +1,4 @@
+import { weeklyPeriodStart } from '../lib/domain';
 import type { DeclarationSummary, Visibility } from '../lib/types';
 export const visibilityLabels = {
   public: '全員に公開',
@@ -45,9 +46,5 @@ export function achievedPeriodStart(record: DeclarationSummary) {
   if (!key) return NaN;
   if (record.cadence !== 'weekly')
     return Date.parse(record.cadence === 'monthly' ? `${key}-01` : key);
-  const [year, week] = key.split('-W');
-  const januaryFourth = new Date(`${year}-01-04T00:00:00Z`);
-  return januaryFourth.setUTCDate(
-    4 - ((januaryFourth.getUTCDay() + 6) % 7) + (Number(week) - 1) * 7,
-  );
+  return weeklyPeriodStart(key).getTime();
 }

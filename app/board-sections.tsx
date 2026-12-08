@@ -59,6 +59,7 @@ export function Header({
             '/gallery': '達成ギャラリー',
             '/teams': 'チーム',
             '/me': 'マイボード',
+            '/review': '振り返り',
           }).map(([href, label]) => (
             <Link
               key={href}

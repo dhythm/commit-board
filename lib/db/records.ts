@@ -3,9 +3,11 @@ import {
   desc,
   eq,
   getTableColumns,
+  gte,
   inArray,
   isNotNull,
   isNull,
+  lt,
   max,
   or,
   sql,
@@ -453,6 +455,48 @@ export async function readActivity(
       }
     },
   );
+}
+
+export function readReviewEvents(
+  db: PgliteDatabase,
+  condition: SQL,
+  start: string,
+  nextMonth: string,
+  weekCutoff: string,
+) {
+  return db
+    .select({
+      id: declarations.id,
+      text: declarations.text,
+      at: activity.at,
+      type: activity.type,
+    })
+    .from(activity)
+    .innerJoin(declarations, eq(declarations.id, activity.declarationId))
+    .where(
+      and(
+        condition,
+        gte(activity.at, start),
+        or(
+          and(
+            lt(activity.at, nextMonth),
+            or(
+              eq(activity.type, 'approved'),
+              and(
+                eq(activity.type, 'goal'),
+                eq(declarations.requiresApproval, false),
+              ),
+            ),
+          ),
+          and(
+            lt(activity.at, weekCutoff),
+            eq(activity.type, 'checkin'),
+            eq(declarations.cadence, 'weekly'),
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(activity.at), desc(activity.seq));
 }
 
 export async function readWitnessComments(db: PgliteDatabase, id: string) {

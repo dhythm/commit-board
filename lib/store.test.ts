@@ -24,6 +24,7 @@ import {
   getActivity,
   getClock,
   getDeclaration,
+  getMonthlyReview,
   getProfile,
   getStats,
   getWatchFeed,
@@ -65,6 +66,78 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('月次の振り返り', () => {
+  it('自分の公開済み宣言だけを実施月で集計し、到達と検収の確定日を区別する', async () => {
+    await (
+      await getDb()
+    )
+      .delete(declarations)
+      .where(eq(declarations.userId, owner.id));
+    vi.setSystemTime(new Date('2021-03-30T12:00:00Z'));
+    const weekly = await create({
+      text: '歩く',
+      visibility: 'private',
+      cadence: 'weekly',
+      target: 3,
+      goalType: 'total',
+      goalValue: 2,
+    });
+    const approval = await create({
+      text: '作品を仕上げる',
+      visibility: 'limited',
+      witness: '証人',
+      requiresApproval: true,
+      goalValue: 1,
+    });
+    await create({ draft: true });
+    const other = await create(
+      { goalValue: 1 },
+      { id: 'seed-user-2', name: '別人' },
+    );
+    await addCheckin(other.id);
+    await addCheckin(weekly.id);
+    await advanceClock(1);
+    await addCheckin(weekly.id);
+    await addCheckin(approval.id);
+    await advanceClock(1);
+    await addCheckin(weekly.id);
+    await approve(approval.id);
+    const later = await create({ cadence: 'monthly' });
+    await addCheckin(later.id);
+
+    expect(await getMonthlyReview(owner.id, '2021-03', '2021-04-01')).toEqual({
+      month: '2021-03',
+      totalCheckins: 3,
+      activeDeclarations: 2,
+      ongoingAtMonthEnd: 1,
+      achieved: [{ id: weekly.id, text: weekly.text, at: '2021-03-31' }],
+      perDeclaration: [
+        { id: weekly.id, text: weekly.text, count: 2 },
+        { id: approval.id, text: approval.text, count: 1 },
+      ],
+    });
+    const april = await getMonthlyReview(owner.id, null);
+    expect(april).toMatchObject({
+      month: '2021-04',
+      totalCheckins: 2,
+      activeDeclarations: 2,
+      ongoingAtMonthEnd: 1,
+      achieved: [{ id: approval.id, text: approval.text, at: '2021-04-01' }],
+    });
+    expect(april.perDeclaration).toContainEqual({
+      id: approval.id,
+      text: approval.text,
+      count: 0,
+    });
+  });
+  it('不正な月とデモ時計より未来の月を拒否する', async () => {
+    for (const month of ['', '2021-1', '2020-13', '2021-02'])
+      await expect(getMonthlyReview(owner.id, month)).rejects.toThrow(
+        InvalidInput,
+      );
+  });
+});
 
 describe('休止', () => {
   const other = { id: 'seed-user-2', name: '証人役' };

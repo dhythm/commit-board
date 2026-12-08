@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
@@ -16,6 +16,7 @@ import {
   recordPublication,
   recordApproval,
   readRecords,
+  readReviewEvents,
   readUnanswered,
   readWitnessComments,
   insertRecord,
@@ -42,6 +43,8 @@ import {
   dayMs,
   describe,
   periodStart,
+  periodKey,
+  weeklyPeriodStart,
   pauseDays,
 } from './domain';
 import {
@@ -51,6 +54,7 @@ import {
   type CreateDeclarationInput,
   type DeclarationList,
   type DeclarationRecord,
+  type MonthlyReview,
   type Pledge,
   type PledgeInput,
   type Stats,
@@ -88,6 +92,80 @@ async function readClock(db: PgliteDatabase) {
 }
 export async function getClock() {
   return readClock(await getDb());
+}
+
+export function getMonthlyReview(
+  userId: string,
+  month: string | null,
+  now?: string,
+): Promise<MonthlyReview> {
+  return transaction(async (db) => {
+    const current = (now ?? (await readClock(db))).slice(0, 7);
+    const selected = month ?? current;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selected) || selected > current)
+      throw new InvalidInput('対象月は今月以前の YYYY-MM で指定してください。');
+    const start = `${selected}-01`;
+    const next = periodStart(start, 'monthly', 1);
+    const end = periodStart(next, 'daily', -1).toISOString().slice(0, 10);
+    const eligible = and(
+      published,
+      eq(declarations.userId, userId),
+      lte(declarations.createdAt, end),
+    )!;
+    const records = await readRecords(db, eligible);
+    const events = await readReviewEvents(
+      db,
+      eligible,
+      start,
+      next.toISOString().slice(0, 10),
+      periodStart(end, 'weekly', 1).toISOString().slice(0, 10),
+    );
+    const weeklyDates = new Map<string, string[]>();
+    const achieved: MonthlyReview['achieved'] = [];
+    const confirmedIds = new Set<string>();
+    for (const { id, text, at, type } of events) {
+      if (type === 'checkin') {
+        const key = `${id}:${periodKey(new Date(at), 'weekly')}`;
+        const dates = weeklyDates.get(key) ?? [];
+        dates.push(at.slice(0, 10));
+        weeklyDates.set(key, dates);
+      } else if (!confirmedIds.has(id)) {
+        achieved.push({ id, text, at });
+        confirmedIds.add(id);
+      }
+    }
+    let ongoingAtMonthEnd = 0;
+    let totalCheckins = 0;
+    const perDeclaration: MonthlyReview['perDeclaration'] = [];
+    for (const record of records) {
+      let count = 0;
+      const checkins = record.checkins.filter((key) => {
+        const date =
+          record.cadence === 'weekly'
+            ? (weeklyDates.get(`${record.id}:${key}`)?.pop() ??
+              weeklyPeriodStart(key).toISOString().slice(0, 10))
+            : record.cadence === 'monthly'
+              ? `${key}-01`
+              : key;
+        if (date >= start && date <= end) count++;
+        return date <= end;
+      });
+      if (describe({ ...record, checkins }, end).streak > 0)
+        ongoingAtMonthEnd++;
+      totalCheckins += count;
+      perDeclaration.push({ id: record.id, text: record.text, count });
+    }
+    perDeclaration.sort((first, second) => second.count - first.count);
+    return {
+      month: selected,
+      totalCheckins,
+      activeDeclarations: perDeclaration.filter(({ count }) => count > 0)
+        .length,
+      achieved,
+      perDeclaration,
+      ongoingAtMonthEnd,
+    };
+  });
 }
 
 async function withRecord<Result>(

@@ -50,7 +50,12 @@ export function periodStart(date: Date | string, cadence: Cadence, step = 0) {
   return start;
 }
 
-function periodKey(date: Date, cadence: Cadence) {
+export function weeklyPeriodStart(key: string) {
+  const [year, week] = key.split('-W');
+  return periodStart(`${year}-01-04`, 'weekly', Number(week) - 1);
+}
+
+export function periodKey(date: Date, cadence: Cadence) {
   if (cadence !== 'weekly')
     return date.toISOString().slice(0, cadence === 'monthly' ? 7 : 10);
   const thursday = periodStart(date, 'weekly');

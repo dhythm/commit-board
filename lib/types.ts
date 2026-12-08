@@ -234,6 +234,14 @@ export type ActivityEntry = ActivityEvent & {
   author: string;
   text: string;
 };
+export interface MonthlyReview {
+  month: string;
+  totalCheckins: number;
+  activeDeclarations: number;
+  achieved: { id: string; text: string; at: string }[];
+  perDeclaration: { id: string; text: string; count: number }[];
+  ongoingAtMonthEnd: number;
+}
 export interface Stats {
   now: string;
   totalDeclarations: number;

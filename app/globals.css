@@ -313,6 +313,14 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 
 #my-board, .profile { display: grid; gap: 14px; padding: 18px 20px; margin-bottom: 20px; }
 .profile { margin-top: 24px; }
+.review { gap: 24px; overflow-wrap: anywhere; }
+.review-month { display: flex; align-items: center; gap: 16px; }
+.review-month button { border: 1px solid var(--rule); border-radius: 4px; padding-inline: 14px; }
+.review-month button:disabled { color: var(--nezumi); border-style: dashed; }
+.review section h2 { font-size: 20px; margin-bottom: 8px; }
+.review ul { list-style: none; margin: 0; padding: 0; }
+.review li { padding-block: 8px; border-bottom: 1px solid var(--rule); }
+.review li a { color: inherit; text-underline-offset: 3px; }
 .profile h1 { display: flex; align-items: center; gap: 10px; font-size: clamp(22px, 3vw, 34px); overflow-wrap: anywhere; }
 .author a { color: inherit; text-underline-offset: 3px; }
 

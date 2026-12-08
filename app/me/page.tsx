@@ -221,6 +221,7 @@ export default function MyBoardPage() {
         empty={board?.user ? '自分の宣言はまだありません。' : ''}
       >
         <MyBoard loggedIn={Boolean(board?.user)} mine={mine} />
+        <Link href="/review">月次の振り返りを見る</Link>
       </BoardList>
     </main>
   );
