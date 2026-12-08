@@ -217,6 +217,7 @@ export function generateSeed(
       const pledges = Array.from({ length: 2 + (index % 4) }, (_, entry) => ({
         supporter: names[(index + entry) % names.length],
         amount: amounts[(index + entry) % amounts.length],
+        comment: index === 0 && entry === 0 ? '朝ラン、応援しているよ！' : null,
         at: periodStart(createdAt, 'daily', entry).toISOString().slice(0, 10),
       }));
       return {

@@ -105,6 +105,7 @@ export const pledges = pgTable('pledges', {
   id: serial().primaryKey(),
   declarationId: declarationId(),
   supporter: text().notNull(),
+  comment: text(),
   amount: integer().notNull(),
   at: text().notNull(),
 });
@@ -190,7 +191,7 @@ export const createTables = `
   CREATE INDEX IF NOT EXISTS checkins_declaration_idx ON checkins (declaration_id);
   CREATE TABLE IF NOT EXISTS pledges (
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,
-    supporter text NOT NULL, amount integer NOT NULL, at text NOT NULL
+    supporter text NOT NULL, amount integer NOT NULL, at text NOT NULL, comment text
   );
   CREATE TABLE IF NOT EXISTS reports (
     id serial PRIMARY KEY, declaration_id text NOT NULL REFERENCES declarations ON DELETE CASCADE,

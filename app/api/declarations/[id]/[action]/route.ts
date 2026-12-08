@@ -31,7 +31,10 @@ export function POST(
       case 'witness':
         return store.setWitness(id, await readBody(request));
       case 'witness-cheer':
-        return store.addWitnessCheer(id);
+        return store.addWitnessCheer(
+          id,
+          request.body ? await readBody(request) : {},
+        );
       default:
         return null;
     }

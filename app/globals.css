@@ -240,7 +240,7 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 .pledge-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 4px; padding: 14px; border-radius: 4px; background: var(--paper-2); }
 .pledge-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--nezumi); }
 .pledge-form input:not([type=radio]), .pledge-form select { background: var(--paper); color: var(--sumi); font-weight: 400; }
-.pledge-form small, .pledge-form button { grid-column: 1 / -1; }
+.pledge-form small, .pledge-form button, .pledge-form .support-comment { grid-column: 1 / -1; }
 .pledge-form small { color: var(--nezumi); }
 
 .card-bottom { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--paper-2); }
@@ -340,6 +340,9 @@ h1 { font-size: clamp(44px, 6.4vw, 80px); line-height: 1.08; letter-spacing: .02
 #set-witness label { display: grid; gap: 4px; flex: 1 1 12em; min-width: 0; font-size: 12px; font-weight: 700; color: var(--nezumi); }
 #set-witness input { color: var(--sumi); font-weight: 400; }
 #witness-support { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#witness-support .support-comment { display: grid; gap: 4px; font-size: 12px; }
+.witness-comments, .pledge-comment { overflow-wrap: anywhere; }
+.pledge-comment { grid-column: 1 / -1; }
 .witness-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
 .witness-cheer { margin-left: auto; padding: 0 16px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--shu); color: var(--shu); }
 .witness-cheer:hover { background: var(--shu); color: var(--paper); }

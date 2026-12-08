@@ -500,9 +500,9 @@ function activityMessage(entry: ActivityEntry) {
     case 'goal':
       return `${subject}のゴールを達成しました`;
     case 'pledge':
-      return `${entry.supporter}さんが${author}さんの『${text}』に ${yen(entry.amount)} の応援を約束しました`;
+      return `${entry.supporter}さんが${author}さんの『${text}』に ${yen(entry.amount)} の応援を約束しました${entry.comment ? `：${entry.comment}` : ''}`;
     case 'witness':
-      return `証人の${entry.witness}さんが${author}さんの『${text}』に応援しました`;
+      return `証人の${entry.witness}さんが${author}さんの『${text}』に応援しました${entry.comment ? `：${entry.comment}` : ''}`;
   }
 }
 

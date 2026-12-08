@@ -641,6 +641,59 @@ describe('応援・証人・フィード', () => {
     });
     expect((await setWitness(id, { witness: '  ' }))?.witness).toBeNull();
   });
+  it('プレッジと証人のコメントを区別して履歴とフィードに残す', async () => {
+    const { id } = await create({ witness: 'アヤ' });
+    const pledge = { supporter: 'ハル', amount: 100 };
+    const comment = '🌸'.repeat(100);
+    await addPledge(id, { ...pledge, comment: ` ${comment} ` });
+    await addWitnessCheer(id, { comment: ' 見守っています ' });
+    await addPledge(id, { ...pledge, comment: '　' });
+    await addWitnessCheer(id);
+    expect(await getDeclaration(id)).toMatchObject({
+      pledges: [
+        { ...pledge, comment: null },
+        { ...pledge, comment },
+      ],
+      witnessComments: [
+        { witness: 'アヤ', comment: '見守っています', at: '2021-01-01' },
+      ],
+    });
+    expect((await getActivity(4)).activity).toMatchObject([
+      { type: 'witness', comment: null },
+      { type: 'pledge', comment: null },
+      { type: 'witness', witness: 'アヤ', comment: '見守っています' },
+      { type: 'pledge', ...pledge, comment },
+    ]);
+  });
+  it('証人コメントは宣言ごとに新しい順で10件まで返す', async () => {
+    const { id } = await create({ witness: 'アヤ' });
+    for (let index = 0; index < 11; index++)
+      await addWitnessCheer(id, { comment: String(index) });
+    await addWitnessCheer(id, { comment: ' ' });
+    const other = await create({ witness: 'ソラ' });
+    await addWitnessCheer(other.id, { comment: '別の宣言' });
+    expect(
+      (await getDeclaration(id))?.witnessComments.map(({ comment }) => comment),
+    ).toEqual(Array.from({ length: 10 }, (_, index) => String(10 - index)));
+  });
+  it('100文字超や文字列以外のコメントではどちらの応援も記録しない', async () => {
+    const { id } = await create({ witness: 'アヤ' });
+    const feed = await getActivity();
+    for (const comment of ['あ'.repeat(101), 123, null]) {
+      await expect(
+        addPledge(id, { supporter: 'ハル', amount: 100, comment }),
+      ).rejects.toThrow(InvalidInput);
+      await expect(addWitnessCheer(id, { comment })).rejects.toThrow(
+        InvalidInput,
+      );
+    }
+    expect(await getDeclaration(id)).toMatchObject({
+      pledges: [],
+      witnessCheers: 0,
+      witnessComments: [],
+    });
+    expect(await getActivity()).toEqual(feed);
+  });
   it('不正な入力でレコードやフィードを変更しない', async () => {
     const { id } = await create();
     const before = await getActivity();

@@ -28,8 +28,10 @@ export interface Goal {
 export interface PledgeInput {
   supporter: string;
   amount: number;
+  comment?: string;
 }
-export interface Pledge extends PledgeInput {
+export interface Pledge extends Omit<PledgeInput, 'comment'> {
+  comment: string | null;
   at: string;
 }
 export interface WitnessInput {
@@ -120,6 +122,7 @@ export interface DeclarationSummary extends Omit<
   badges: Badge[];
 }
 export interface DeclarationDetail extends DeclarationSummary {
+  witnessComments: { witness: string; comment: string; at: string }[];
   watching: boolean;
   watcherCount: number;
   fullHistory: HistoryCell[];
@@ -146,8 +149,8 @@ export type ActivityEvent =
   | { type: 'created' | 'goal' }
   | { type: 'report'; body: string }
   | { type: 'checkin'; completed: boolean }
-  | ({ type: 'pledge' } & PledgeInput)
-  | { type: 'witness'; witness: string };
+  | ({ type: 'pledge' } & Omit<Pledge, 'at'>)
+  | { type: 'witness'; witness: string; comment: string | null };
 export type ActivityEntry = ActivityEvent & {
   at: string;
   seq: number;

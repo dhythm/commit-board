@@ -42,7 +42,10 @@ function periodKey(date: Date, cadence: Cadence) {
   return `${year}-W${String(week).padStart(2, '0')}`;
 }
 
-type DescribedDetail = Omit<DeclarationDetail, 'watching' | 'watcherCount'>;
+type DescribedDetail = Omit<
+  DeclarationDetail,
+  'watching' | 'watcherCount' | 'witnessComments'
+>;
 
 export function describe(
   record: DeclarationRecord,
@@ -172,7 +175,12 @@ export function activityEntry(
   at: string,
   event: ActivityEvent,
 ) {
-  return { at, declarationId: id, author, text, ...event };
+  const entry = { at, declarationId: id, author, text };
+  if ('comment' in event) {
+    const { comment, ...fields } = event;
+    return { ...entry, ...fields, body: comment };
+  }
+  return { ...entry, ...event };
 }
 
 export function seedData(now: string) {

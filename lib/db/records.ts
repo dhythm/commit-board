@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  isNotNull,
   isNull,
   sql,
   type SQL,
@@ -134,14 +135,44 @@ export async function readActivity(
         case 'checkin':
           return { ...entry, type, completed: completed! };
         case 'witness':
-          return { ...entry, type, witness: witness! };
+          return { ...entry, type, witness: witness!, comment: body };
         case 'pledge':
-          return { ...entry, type, supporter: supporter!, amount: amount! };
+          return {
+            ...entry,
+            type,
+            supporter: supporter!,
+            amount: amount!,
+            comment: body,
+          };
         default:
           return { ...entry, type };
       }
     },
   );
+}
+
+export async function readWitnessComments(db: PgliteDatabase, id: string) {
+  const rows = await db
+    .select({
+      witness: activity.witness,
+      comment: activity.body,
+      at: activity.at,
+    })
+    .from(activity)
+    .where(
+      and(
+        eq(activity.declarationId, id),
+        eq(activity.type, 'witness'),
+        isNotNull(activity.body),
+      ),
+    )
+    .orderBy(desc(activity.seq))
+    .limit(10);
+  return rows.map(({ witness, comment, at }) => ({
+    witness: witness!,
+    comment: comment!,
+    at,
+  }));
 }
 
 export function readUnanswered(
@@ -206,8 +237,10 @@ export async function readRecords(db: PgliteDatabase, condition: SQL) {
     .innerJoin(declarations, eq(pledges.declarationId, declarations.id))
     .where(condition)
     .orderBy(pledges.id);
-  for (const { declarationId, supporter, amount, at } of gifts)
-    records.get(declarationId)!.pledges.push({ supporter, amount, at });
+  for (const { declarationId, supporter, amount, comment, at } of gifts)
+    records
+      .get(declarationId)!
+      .pledges.push({ supporter, amount, comment, at });
   const updates = await db
     .select({ report: reports, comment: reportComments })
     .from(reports)

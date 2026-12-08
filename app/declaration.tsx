@@ -23,8 +23,9 @@ export type Act = (
     | [action: PostAction, data: { body: string }, message?: string]
     | [action: 'visibility', data: { visibility: Visibility }, message?: string]
     | [action: 'witness', data: WitnessInput, message?: string]
+    | [action: 'witness-cheer', data: { comment?: string }, message?: string]
     | [
-        action: 'cheer' | 'checkin' | 'witness-cheer' | 'watch',
+        action: 'cheer' | 'checkin' | 'watch',
         data: Record<string, never>,
         message?: string,
       ]
@@ -33,6 +34,20 @@ type RecordProps = { record: DeclarationSummary };
 type ActionProps = RecordProps & { act: Act; detail?: boolean };
 type Stamp = { stamped: number | null };
 const marks = { daily: '日', weekly: '週', monthly: '月' };
+
+function SupportCommentInput() {
+  return (
+    <label className="support-comment">
+      一言コメント（任意）
+      <input
+        name="comment"
+        pattern="\s*.{0,100}\s*"
+        placeholder="100文字まで"
+        title="100文字以内で入力してください"
+      />
+    </label>
+  );
+}
 
 function monthDay(isoDate: string) {
   const [, month, day] = isoDate.split('-').map(Number);
@@ -134,6 +149,7 @@ function Goal({
         {
           supporter: String(data.get('supporter')),
           amount: Number(data.get('amount')),
+          comment: String(data.get('comment')),
         },
         message,
       )
@@ -186,6 +202,7 @@ function Goal({
               ))}
             </select>
           </label>
+          <SupportCommentInput />
           <small>金額は記録のみで、支払いは発生しません。</small>
           <button className="primary" type="submit">
             応援を約束する
@@ -430,6 +447,13 @@ export function DetailView({
   const shareLink = `${window.location.origin}/declarations/${encodeURIComponent(id)}`;
   const witnessCheer = useRef<HTMLButtonElement>(null);
 
+  async function cheerAsWitness(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const comment = String(new FormData(form).get('comment'));
+    if (await act(id, 'witness-cheer', { comment })) form.reset();
+  }
+
   async function setWitness(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -648,7 +672,11 @@ export function DetailView({
           </label>
           <button className="primary">証人を設定</button>
         </form>
-        <div id="witness-support" hidden={!record.witness}>
+        <form
+          id="witness-support"
+          hidden={!record.witness}
+          onSubmit={cheerAsWitness}
+        >
           <span className="witness-name">
             <Seal name={record.witness ?? '　'} />
             {record.witness}さん
@@ -656,14 +684,23 @@ export function DetailView({
           <span className="witness-count" aria-live="polite">
             証人の応援 {record.witnessCheers}
           </span>
-          <button
-            ref={witnessCheer}
-            className="witness-cheer"
-            onClick={() => act(record.id, 'witness-cheer', {})}
-          >
+          <SupportCommentInput />
+          <button ref={witnessCheer} className="witness-cheer" type="submit">
             証人として応援
           </button>
-        </div>
+        </form>
+        {record.witnessComments.length > 0 && (
+          <>
+            <h4>証人からの応援コメント</h4>
+            <ul className="witness-comments">
+              {record.witnessComments.map(({ witness, comment, at }, index) => (
+                <li key={index}>
+                  {witness}さん（<time dateTime={at}>{at}</time>）：{comment}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
       <section className="pledges">
         <h3>応援プレッジ履歴</h3>
@@ -671,11 +708,12 @@ export function DetailView({
           まだ応援プレッジがありません。「応援する」から約束できます。
         </p>
         <ul className="pledge-history">
-          {record.pledges.map(({ supporter, amount, at }, index) => (
+          {record.pledges.map(({ supporter, amount, comment, at }, index) => (
             <li key={record.pledges.length - index}>
               <span>{supporter}さん</span>
               <span className="amount">{yen(amount)}</span>
               <time dateTime={at}>{at}</time>
+              {comment && <span className="pledge-comment">{comment}</span>}
             </li>
           ))}
         </ul>

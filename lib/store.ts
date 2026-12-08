@@ -7,6 +7,7 @@ import {
   readActivity,
   readRecords,
   readUnanswered,
+  readWitnessComments,
   insertRecord,
   seedDatabase,
 } from './db/records';
@@ -97,7 +98,13 @@ export async function getDeclaration(id: string, viewerUserId?: string) {
         and(declarationWatch, eq(watches.userId, viewerUserId)),
       )),
     );
-    return { ...describe(record, now, true), watching, watcherCount };
+    const witnessComments = await readWitnessComments(db, id);
+    return {
+      ...describe(record, now, true),
+      watching,
+      watcherCount,
+      witnessComments,
+    };
   });
 }
 export async function toggleWatch(id: string, user: Pick<SessionUser, 'id'>) {
@@ -526,9 +533,19 @@ export async function setWitness(id: string, input: Raw<WitnessInput>) {
     return describe(record, now);
   });
 }
-export async function addWitnessCheer(id: string) {
+function supportComment(value: unknown) {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || Array.from(value.trim()).length > 100)
+    throw new InvalidInput('一言コメントは100文字以内で入力してください。');
+  return value.trim() || null;
+}
+export async function addWitnessCheer(
+  id: string,
+  input: { comment?: unknown } = {},
+) {
   return withRecord(id, async (db, record, now) => {
     if (!record.witness) throw new InvalidInput('証人が設定されていません');
+    const comment = supportComment(input.comment);
     record.witnessCheers++;
     await db
       .update(declarations)
@@ -538,6 +555,7 @@ export async function addWitnessCheer(id: string) {
       activityEntry(record, now, {
         type: 'witness',
         witness: record.witness,
+        comment,
       }),
     );
     return describe(record, now);
@@ -557,7 +575,12 @@ export async function addPledge(id: string, input: Raw<PledgeInput>) {
       throw new InvalidInput(
         '応援金額は100円・500円・1,000円から選んでください。',
       );
-    const pledge: Pledge = { supporter: supporter.trim(), amount, at: now };
+    const pledge: Pledge = {
+      supporter: supporter.trim(),
+      amount,
+      comment: supportComment(input.comment),
+      at: now,
+    };
     await db.insert(pledges).values({ declarationId: id, ...pledge });
     record.pledges.push(pledge);
     await db
