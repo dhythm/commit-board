@@ -15,6 +15,11 @@ import {
   approve,
   askQuestion,
   createDeclaration,
+  createTeam,
+  getTeam,
+  joinTeam,
+  listMyTeams,
+  listTeams,
   deleteDraft,
   getActivity,
   getClock,
@@ -56,6 +61,80 @@ beforeEach(async () => {
   await resetAll();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('チーム宣言', () => {
+  const other = { id: 'seed-user-2', name: '別のメンバー' };
+
+  it('名前を検証し、作成者を最初のメンバーにする', async () => {
+    for (const name of ['   ', '名'.repeat(51), null])
+      await expect(createTeam(owner, name)).rejects.toThrow(InvalidInput);
+    const team = await createTeam(owner, `  ${'名'.repeat(50)}  `);
+    expect(team).toMatchObject({
+      name: '名'.repeat(50),
+      ownerId: owner.id,
+      memberCount: 1,
+      members: [owner],
+    });
+    expect(await listTeams(other.id)).toEqual([team]);
+    expect(await listMyTeams(owner.id)).toEqual([team]);
+    expect(await listMyTeams(other.id)).toEqual([]);
+  });
+
+  it('参加は冪等で、未参加・存在しないチームに宣言を紐づけられない', async () => {
+    const team = await createTeam(owner, '読書会');
+    for (const teamId of [team.id, 'missing'])
+      await expect(create({ teamId }, other)).rejects.toThrow(InvalidInput);
+    expect(await joinTeam('missing', other)).toBeNull();
+    expect(await getTeam('missing')).toBeNull();
+    const joined = await joinTeam(team.id, other);
+    expect(joined).toMatchObject({ memberCount: 2, isMember: true });
+    expect(await joinTeam(team.id, other)).toEqual(joined);
+    expect((await listMyTeams(other.id))[0].members).toHaveLength(2);
+    const declaration = await create({ teamId: team.id }, other);
+    expect(await getDeclaration(declaration.id)).toMatchObject({
+      teamId: team.id,
+      teamName: '読書会',
+    });
+  });
+
+  it('閲覧者に見えるチーム宣言だけを集計し、同一周期のチェックインも個別に数える', async () => {
+    const { id: teamId } = await createTeam(owner, '読書会');
+    await joinTeam(teamId, other);
+    const publicRecord = await create(
+      { teamId, target: 2, goalType: 'total', goalValue: 2 },
+      other,
+    );
+    await addCheckin(publicRecord.id);
+    await addCheckin(publicRecord.id);
+    const privateRecord = await create({
+      teamId,
+      visibility: 'private',
+      goalValue: 1,
+    });
+    await addCheckin(privateRecord.id);
+    const limitedRecord = await create({ teamId, visibility: 'limited' });
+    await create({ teamId, draft: true });
+    await create();
+    for (const viewer of [undefined, other.id]) {
+      expect(await getTeam(teamId, viewer)).toMatchObject({
+        isMember: Boolean(viewer),
+        totalCheckins: 2,
+        achievedCount: 1,
+        declarations: [{ id: publicRecord.id }],
+      });
+    }
+    expect(await getTeam(teamId, owner.id)).toMatchObject({
+      isMember: true,
+      totalCheckins: 3,
+      achievedCount: 2,
+      declarations: [
+        { id: limitedRecord.id },
+        { id: privateRecord.id },
+        { id: publicRecord.id },
+      ],
+    });
+  });
+});
 
 describe('宣言の続編', () => {
   it('存在し、達成が確定した本人の公開済み宣言だけを前作にできる', async () => {
@@ -928,12 +1007,16 @@ describe('宣言の公開範囲', () => {
     await (
       await getDb()
     ).$client.exec(
-      'ALTER TABLE declarations DROP COLUMN user_id; DROP TABLE questions, watches, session, account, "user"',
+      'ALTER TABLE declarations DROP COLUMN user_id, DROP COLUMN team_id; DROP TABLE questions, watches, team_members, teams, session, account, "user"',
     );
     await closeDb();
     expect(await listMockUsers()).toHaveLength(10);
     expect(await getDeclaration('seed-1')).toMatchObject({ userId: owner.id });
-    expect(await getDeclaration(id)).toMatchObject({ userId: null });
+    expect(await getDeclaration(id)).toMatchObject({
+      userId: null,
+      teamId: null,
+      teamName: null,
+    });
     await setVisibility(id, { visibility: 'private' });
     expect(await getDeclaration(id)).toBeNull();
     expect(await getDeclaration(id, owner.id)).toBeNull();

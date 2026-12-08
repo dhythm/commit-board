@@ -19,10 +19,14 @@ import type {
   DeclarationList,
   Stats,
   SessionUser,
+  TeamSummary,
+  TeamDetail,
   MockUser,
   UserProfile,
 } from '../lib/types';
 type Board = DeclarationList & {
+  teams: TeamSummary[];
+  myTeams: TeamSummary[];
   user: SessionUser | null;
   stats: Stats;
   entries: ActivityEntry[];
@@ -76,14 +80,19 @@ export function fetchProfile(id: string, signal: AbortSignal) {
   return api<UserProfile>(`users/${encodeURIComponent(id)}`, undefined, signal);
 }
 
+export function fetchTeam(id: string, signal: AbortSignal) {
+  return api<TeamDetail>(`teams/${encodeURIComponent(id)}`, undefined, signal);
+}
+
 async function fetchBoard(signal?: AbortSignal): Promise<Board> {
-  const [data, stats, feed, { user }] = await Promise.all([
+  const [data, stats, feed, { user }, teams] = await Promise.all([
     api<DeclarationList>('declarations', undefined, signal),
     api<Stats>('stats', undefined, signal),
     api<{ activity: ActivityEntry[] }>('activity', undefined, signal),
     api<{ user: SessionUser | null }>('auth/me', undefined, signal),
+    api<Pick<Board, 'teams' | 'myTeams'>>('teams', undefined, signal),
   ]);
-  return { ...data, user, stats, entries: feed.activity };
+  return { ...data, ...teams, user, stats, entries: feed.activity };
 }
 
 function useBoardState() {
@@ -183,6 +192,22 @@ function useBoardState() {
     });
   }
 
+  function createTeam(name: string) {
+    return mutate(async () => {
+      await api('teams', { name });
+      await load();
+      notify('チームを作成しました。');
+    });
+  }
+
+  function joinTeam(id: string) {
+    return mutate(async () => {
+      await api(`teams/${encodeURIComponent(id)}/join`, {});
+      await load();
+      notify('チームに参加しました。');
+    });
+  }
+
   function advance(days: number) {
     mutate(async () => {
       await api('demo/advance', { days });
@@ -236,6 +261,8 @@ function useBoardState() {
       mutate,
       act,
       create,
+      createTeam,
+      joinTeam,
       advance,
       reset,
       openLogin,

@@ -125,6 +125,14 @@ function Chips({ record, detail }: RecordProps & { detail?: boolean }) {
         ))}
       </div>
       <div className="badges">
+        {record.teamId && record.teamName && (
+          <Link
+            className="team-chip"
+            href={`/teams/${encodeURIComponent(record.teamId)}`}
+          >
+            チーム：{record.teamName}
+          </Link>
+        )}
         <DeadlineChip record={record} detail={detail} />
         {record.goalAchieved && !record.verified && <span>検収待ち</span>}
         {record.visibility !== 'public' && (

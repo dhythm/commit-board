@@ -58,7 +58,27 @@ export const accounts = pgTable(
   (table) => [unique().on(table.providerId, table.accountId)],
 );
 
+export const teams = pgTable('teams', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  ownerId: text('owner_id')
+    .notNull()
+    .references(() => users.id),
+  createdAt: text('created_at').notNull(),
+});
+export const teamMembers = pgTable(
+  'team_members',
+  {
+    teamId: text('team_id')
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    userId: userRef(),
+  },
+  (table) => [primaryKey({ columns: [table.teamId, table.userId] })],
+);
+
 export const declarations = pgTable('declarations', {
+  teamId: text('team_id').references(() => teams.id),
   predecessorId: text('predecessor_id'),
   relayId: text('relay_id'),
   relayOrder: integer('relay_order'),
@@ -190,7 +210,15 @@ export const createTables = `
     provider_id text NOT NULL CHECK (provider_id IN ('line', 'google')), access_token text, refresh_token text, password text,
     created_at text NOT NULL, updated_at text NOT NULL, UNIQUE(provider_id, account_id)
   );
+  CREATE TABLE IF NOT EXISTS teams (
+    id text PRIMARY KEY, name text NOT NULL, owner_id text NOT NULL REFERENCES "user", created_at text NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS team_members (
+    team_id text NOT NULL REFERENCES teams ON DELETE CASCADE, user_id text NOT NULL REFERENCES "user" ON DELETE CASCADE,
+    PRIMARY KEY (team_id, user_id)
+  );
   CREATE TABLE IF NOT EXISTS declarations (
+    team_id text REFERENCES teams,
     predecessor_id text,
     relay_id text, relay_order integer, relay_from_id text,
     user_id text REFERENCES "user",

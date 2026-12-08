@@ -12,6 +12,7 @@ import type {
   GoalType,
   Stats,
   Tag,
+  TeamSummary,
   Visibility,
 } from '../lib/types';
 const weekdays = '日月火水木金土';
@@ -56,6 +57,7 @@ export function Header({
           {Object.entries({
             '/': 'みんなの宣言',
             '/gallery': '達成ギャラリー',
+            '/teams': 'チーム',
             '/me': 'マイボード',
           }).map(([href, label]) => (
             <Link
@@ -148,12 +150,14 @@ export function Compose({
   name,
   login,
   availableTags,
+  myTeams,
   create,
 }: {
   predecessor?: DeclarationSummary;
   relaySource?: DeclarationSummary;
   clearSource: () => void;
   availableTags: readonly Tag[];
+  myTeams: TeamSummary[];
   today?: string;
   name?: string;
   login: () => void;
@@ -194,10 +198,12 @@ export function Compose({
     const input = new FormData(form, event.nativeEvent.submitter);
     const deadline = input.get('deadline');
     const pledgeGoal = input.get('pledgeGoal');
+    const teamId = input.get('teamId');
     if (
       await create({
         predecessorId: predecessor?.id,
         relayFromId: relaySource?.id,
+        ...(typeof teamId === 'string' && teamId ? { teamId } : {}),
         draft: input.get('intent') === 'draft',
         ...(pledgeGoal ? { pledgeGoal: Number(pledgeGoal) } : {}),
         ...(typeof deadline === 'string' && deadline ? { deadline } : {}),
@@ -384,6 +390,19 @@ export function Compose({
               />{' '}
               証人の検収が必要（達成の確定に証人の承認が要ります）
             </label>
+            {myTeams.length > 0 && (
+              <label className="field">
+                チーム（任意）
+                <select name="teamId" defaultValue="">
+                  <option value="">チームなし</option>
+                  {myTeams.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field compose-visibility">
               公開範囲
               <select name="visibility" defaultValue="public">

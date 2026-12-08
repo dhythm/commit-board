@@ -12,6 +12,7 @@ import { modes } from '../board-format';
 import { BoardList } from '../board-list';
 import { Activity, MyBoard } from '../board-sections';
 import { Card } from '../declaration';
+import { TeamList } from '../team-list';
 
 function Drafts() {
   const { board, act, busy } = useBoard();
@@ -204,6 +205,12 @@ export default function MyBoardPage() {
           board && (
             <>
               {board.user && <Drafts key={`drafts-${board.user.id}`} />}
+              {board.myTeams.length > 0 && (
+                <section className="watch-section">
+                  <h2>参加中のチーム</h2>
+                  <TeamList teams={board.myTeams} />
+                </section>
+              )}
               {board.user && (
                 <UnansweredQuestions key={`questions-${board.user.id}`} />
               )}

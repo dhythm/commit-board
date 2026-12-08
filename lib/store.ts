@@ -4,6 +4,9 @@ import type { PgliteDatabase } from 'drizzle-orm/pglite';
 import { getDb } from './db/client';
 import { InvalidInput } from './errors';
 import {
+  addTeamMember,
+  insertTeam,
+  readTeams,
   deleteDraftRecord,
   publishDraftRecord,
   readActivity,
@@ -44,6 +47,8 @@ import {
   type Stats,
   type SessionUser,
   type Tag,
+  type TeamDetail,
+  type TeamSummary,
   type UserProfile,
   type WitnessInput,
 } from './types';
@@ -200,17 +205,85 @@ export async function getWatchFeed(userId: string, limit = 30) {
     ),
   );
 }
+function visibleOnBoard(viewerUserId?: string) {
+  return viewerUserId
+    ? or(isPublic, and(published, eq(declarations.userId, viewerUserId)))!
+    : isPublic;
+}
+
+export async function createTeam(user: Pick<SessionUser, 'id'>, name: unknown) {
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    Array.from(name.trim()).length > 50
+  )
+    throw new InvalidInput('チーム名は1〜50文字で入力してください。');
+  return transaction(async (db) => {
+    const teamId = randomUUID();
+    await insertTeam(db, {
+      id: teamId,
+      name: name.trim(),
+      ownerId: user.id,
+      createdAt: timestampAt(await offsetDays(db)),
+    });
+    const [team] = await readTeams(db, { teamId });
+    return team;
+  });
+}
+
+export const listTeams: (
+  viewerUserId?: string,
+) => Promise<TeamSummary[]> = async () => readTeams(await getDb());
+
+export async function listMyTeams(userId: string) {
+  return readTeams(await getDb(), { userId });
+}
+
+async function teamDetail(
+  db: PgliteDatabase,
+  team: TeamSummary,
+  viewerUserId?: string,
+): Promise<TeamDetail> {
+  const now = await readClock(db);
+  const records = await readRecords(
+    db,
+    and(eq(declarations.teamId, team.id), visibleOnBoard(viewerUserId))!,
+  );
+  const summaries = records.map((record) => describe(record, now));
+  return {
+    ...team,
+    declarations: summaries,
+    totalCheckins: summaries.reduce((total, record) => total + record.total, 0),
+    achievedCount: summaries.filter((record) => record.confirmed).length,
+    isMember: team.members.some((member) => member.id === viewerUserId),
+  };
+}
+
+export async function getTeam(teamId: string, viewerUserId?: string) {
+  return transaction(async (db) => {
+    const [team] = await readTeams(db, { teamId });
+    return team ? teamDetail(db, team, viewerUserId) : null;
+  });
+}
+
+export async function joinTeam(teamId: string, user: Pick<SessionUser, 'id'>) {
+  return transaction(async (db) => {
+    let [team] = await readTeams(db, { teamId });
+    if (!team) return null;
+    if (!team.members.some((member) => member.id === user.id)) {
+      await addTeamMember(db, teamId, user.id);
+      [team] = await readTeams(db, { teamId });
+    }
+    return teamDetail(db, team, user.id);
+  });
+}
+
 export async function listDeclarations(
   viewerUserId?: string,
 ): Promise<DeclarationList> {
   return transaction(async (db) => {
     const now = await readClock(db);
-    const records = await readRecords(
-      db,
-      viewerUserId
-        ? or(isPublic, and(published, eq(declarations.userId, viewerUserId)))!
-        : isPublic,
-    );
+    const records = await readRecords(db, visibleOnBoard(viewerUserId));
     return {
       now,
       availableTags: TAGS,
@@ -496,7 +569,15 @@ export async function createDeclaration(
     throw new InvalidInput(`目標値は1〜${max}の整数で指定してください。`);
   return transaction(async (db) => {
     const now = await readClock(db);
+    let team: TeamSummary | undefined;
+    if (input.teamId !== undefined) {
+      if (typeof input.teamId === 'string')
+        [team] = await readTeams(db, { teamId: input.teamId, userId: user.id });
+      if (!team) throw new InvalidInput('参加中のチームを選んでください。');
+    }
     const record: DeclarationRecord = {
+      teamId: team?.id ?? null,
+      teamName: team?.name ?? null,
       predecessorId: null,
       relayId: null,
       relayOrder: null,

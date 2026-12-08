@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   getTableColumns,
+  inArray,
   isNotNull,
   isNull,
   max,
@@ -19,6 +20,7 @@ import type {
   DeclarationRecord,
   ProgressReport,
   ReservedMessage,
+  TeamSummary,
   UnansweredQuestion,
 } from '../types';
 import {
@@ -31,8 +33,68 @@ import {
   reports,
   reportComments,
   reservedMessages,
+  teams,
+  teamMembers,
   users,
 } from './schema';
+
+export async function readTeams(
+  db: PgliteDatabase,
+  filter: { teamId?: string; userId?: string } = {},
+) {
+  const rows = await db
+    .select({
+      id: teams.id,
+      name: teams.name,
+      ownerId: teams.ownerId,
+      member: { id: users.id, name: users.name },
+    })
+    .from(teams)
+    .innerJoin(teamMembers, eq(teamMembers.teamId, teams.id))
+    .innerJoin(users, eq(users.id, teamMembers.userId))
+    .where(
+      and(
+        filter.teamId !== undefined ? eq(teams.id, filter.teamId) : undefined,
+        filter.userId !== undefined
+          ? inArray(
+              teams.id,
+              db
+                .select({ id: teamMembers.teamId })
+                .from(teamMembers)
+                .where(eq(teamMembers.userId, filter.userId)),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(teams.createdAt), teams.id, users.name, users.id);
+  const summaries = new Map<string, TeamSummary>();
+  for (const { member, ...team } of rows) {
+    const summary: TeamSummary = summaries.get(team.id) ?? {
+      ...team,
+      members: [],
+      memberCount: 0,
+    };
+    summary.memberCount = summary.members.push(member);
+    summaries.set(team.id, summary);
+  }
+  return [...summaries.values()];
+}
+
+export async function addTeamMember(
+  db: PgliteDatabase,
+  teamId: string,
+  userId: string,
+) {
+  await db.insert(teamMembers).values({ teamId, userId }).onConflictDoNothing();
+}
+
+export async function insertTeam(
+  db: PgliteDatabase,
+  team: typeof teams.$inferInsert,
+) {
+  await db.insert(teams).values(team);
+  await addTeamMember(db, team.id, team.ownerId);
+}
 
 function ownedDraft(id: string, userId: string) {
   return and(
@@ -264,7 +326,7 @@ export async function insertSeedUsers(db: PgliteDatabase) {
 
 export async function seedDatabase(db: PgliteDatabase) {
   await db.execute(
-    sql`TRUNCATE declarations, watches, checkins, pledges, reserved_messages, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
+    sql`TRUNCATE teams, team_members, declarations, watches, checkins, pledges, reserved_messages, reports, report_comments, questions, activity, meta, "user", session, account RESTART IDENTITY`,
   );
   await db.insert(meta).values({ key: 'offsetDays', value: '0' });
   await insertSeedUsers(db);
@@ -425,8 +487,9 @@ export async function readRecords(
     'relayFromId',
   );
   const rows = await db
-    .select(columns)
+    .select({ ...columns, teamName: teams.name })
     .from(declarations)
+    .leftJoin(teams, eq(declarations.teamId, teams.id))
     .where(condition)
     .orderBy(orderBy);
   const records = new Map<string, DeclarationRecord>();

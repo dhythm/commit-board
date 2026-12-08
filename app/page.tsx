@@ -93,6 +93,7 @@ function BoardCompose({
       name={board?.user?.name}
       login={openLogin}
       availableTags={board?.availableTags ?? []}
+      myTeams={board?.myTeams ?? []}
       create={create}
     />
   );

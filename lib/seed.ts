@@ -223,6 +223,8 @@ export function generateSeed(
       return {
         id: `seed-${index + 1}`,
         draft: false,
+        teamId: null,
+        teamName: null,
         predecessorId: null,
         relayId: null,
         relayOrder: null,
@@ -282,6 +284,8 @@ export function generateSeed(
     author: seedUsers[0].name,
     text: '毎朝の英単語',
     draft: true,
+    teamId: null,
+    teamName: null,
     predecessorId: null,
     relayId: null,
     relayOrder: null,

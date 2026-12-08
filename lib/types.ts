@@ -38,6 +38,7 @@ export interface WitnessInput {
   witness?: string | null;
 }
 export interface CreateDeclarationInput extends WitnessInput {
+  teamId?: string;
   predecessorId?: string;
   relayFromId?: string;
   draft?: boolean;
@@ -82,6 +83,8 @@ export interface UnansweredQuestion extends DeclarationQuestion {
   declarationText: string;
 }
 export interface DeclarationRecord {
+  teamId: string | null;
+  teamName: string | null;
   predecessorId: string | null;
   relayId: string | null;
   relayOrder: number | null;
@@ -166,6 +169,19 @@ export interface DeclarationDetail extends DeclarationSummary {
   pledges: Pledge[];
   reports: ProgressReport[];
 }
+export interface TeamSummary {
+  id: string;
+  name: string;
+  ownerId: string;
+  memberCount: number;
+  members: { id: string; name: string }[];
+}
+export type TeamDetail = TeamSummary & {
+  declarations: DeclarationSummary[];
+  totalCheckins: number;
+  achievedCount: number;
+  isMember: boolean;
+};
 export interface UserProfile {
   user: Pick<SessionUser, 'id' | 'name'>;
   declarationCount: number;

@@ -20,6 +20,7 @@ async function connect() {
         sql`ALTER TABLE declarations ADD COLUMN IF NOT EXISTS deadline text`,
       );
       await tx.execute(sql`ALTER TABLE declarations
+        ADD COLUMN IF NOT EXISTS team_id text REFERENCES teams,
         ADD COLUMN IF NOT EXISTS predecessor_id text,
         ADD COLUMN IF NOT EXISTS relay_id text,
         ADD COLUMN IF NOT EXISTS relay_order integer,
