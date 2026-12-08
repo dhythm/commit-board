@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { modes, defaultGoals, visibilityLabels, yen } from './board-format';
+import { templates, type DeclarationTemplate } from './templates';
 
 import type {
   ActivityEntry,
@@ -152,6 +153,7 @@ export function Compose({
   login: () => void;
   create: (input: CreateDeclarationInput) => Promise<boolean>;
 }) {
+  const textRef = useRef<HTMLInputElement>(null);
   const [cadence, setCadence] = useState<Cadence>('daily');
   const [target, setTarget] = useState('1');
   const [goalType, setGoalType] = useState<GoalType>('streak');
@@ -161,6 +163,16 @@ export function Compose({
   );
   const [tags, setTags] = useState<Tag[]>([]);
   const { period, unit, maxTarget } = modes[cadence];
+  function applyTemplate(template: DeclarationTemplate) {
+    if (!textRef.current) return;
+    textRef.current.value = template.text;
+    setCadence(template.cadence);
+    setTarget(String(template.target));
+    setGoalType(template.goalType);
+    setGoalValue(template.goalValue);
+    setTags(template.tags);
+    textRef.current.focus();
+  }
   function changeCadence(value: Cadence) {
     setCadence(value);
     if (Number(target) > modes[value].maxTarget)
@@ -207,6 +219,20 @@ export function Compose({
         </div>
       ) : (
         <form id="compose" onSubmit={submit}>
+          <fieldset className="template-field">
+            <legend>テンプレートから始める</legend>
+            <div className="template-options">
+              {templates.map((template) => (
+                <button
+                  key={template.text}
+                  type="button"
+                  onClick={() => applyTemplate(template)}
+                >
+                  {template.text}
+                </button>
+              ))}
+            </div>
+          </fieldset>
           <div className="vow">
             <div className="vow-line">
               <strong className="blank blank-name">{name}</strong>
@@ -214,7 +240,12 @@ export function Compose({
             </div>
             <div className="vow-line">
               <label className="blank blank-text">
-                <input name="text" required placeholder="毎朝15分、散歩する" />
+                <input
+                  ref={textRef}
+                  name="text"
+                  required
+                  placeholder="毎朝15分、散歩する"
+                />
                 <span className="caption">宣言文</span>
               </label>
               <span className="vow-word">を、</span>
